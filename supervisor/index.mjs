@@ -140,7 +140,9 @@ export async function bootstrap(home,stageOnly=false){
  await git(home,'worktree','add','-b','thea/bootstrap-'+id,source,'HEAD');
  const paths=(await git(home,'ls-files','--cached','--others','--exclude-standard','-z')).split('\0').filter(Boolean);
  for(const path of paths){if(path.split('/').some(p=>['.local','.git','node_modules'].includes(p))||/(^|\/)auth\.json$/.test(path)||/(^|\/)\.env(?!\.example$)/.test(path))continue;const from=join(home,path),to=join(source,path);let info;try{info=await lstat(from);}catch(e){if(e.code==='ENOENT'){await rm(to,{force:true});continue;}throw e;}if(!info.isFile())throw Error('Bootstrap supports regular source files only.');await mkdir(dirname(to),{recursive:true});await copyFile(from,to);}
- await git(source,'add','-A');await git(source,'-c','user.name=Thea','-c','user.email=thea@localhost','commit','-m','Snapshot operator-built Thea baseline');
+ // A file deleted and unstaged since the last commit is no longer listed above, but the checkout still has it.
+ const kept=new Set(paths);for(const path of (await git(source,'ls-files','-z')).split('\0').filter(Boolean))if(!kept.has(path))await rm(join(source,path),{force:true});
+ await git(source,'add','-A');await git(source,'-c','user.name=Thea','-c','user.email=thea@localhost','commit','--allow-empty','-m','Snapshot operator-built Thea baseline');
  const record={id,created:Date.now(),state:'preparing',goal:'Operator bootstrap',worktree:source,base:(await git(source,'rev-parse','HEAD')).trim(),protected:await fingerprint(source),dbPath:resolve(home,process.env.THEA_DB_PATH||'.local/thea.db'),port:Number(process.env.THEA_PORT||4310)};
  await prepare(home,record);if(record.state!=='ready')throw Error(record.error);
  record.state='operator_ready';record.approvedBy='operator';record.reason='Installed by the operator';await audit(home,record);return stageOnly?record:install(home,record.id);
