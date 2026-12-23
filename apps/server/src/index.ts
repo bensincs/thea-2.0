@@ -3,7 +3,8 @@ import { join,resolve } from "node:path";
 import { config, repo } from "./config.js";
 import { createApp } from "./app.js";
 import { Brain, sdkDriver } from "@thea/brain";
-import { foundryTransport } from "@thea/voice";
+import { credential, foundryTransport } from "@thea/voice";
+import { backUp, Vault } from "@thea/backup";
 
 try {
   const home=resolve(process.env.THEA_HOME||repo);
@@ -19,7 +20,9 @@ try {
     else console.log(line);
   };
   let notice=():string|undefined=>undefined;
-  const app = createApp({ ...settings, dispatcher:settings.board&&settings.workerEnabled&&settings.workerModel?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:foundryTransport(settings.endpoint, settings.deployment, settings.credential), log,
+  const { backup } = settings, azure = backup && credential(settings.credential);
+  const makeBackup = backup && azure ? () => backUp(settings, new Vault(backup.account, async () => (await azure.getToken("https://storage.azure.com/.default")).token), backup.recipient) : undefined;
+  const app = createApp({ ...settings, makeBackup, dispatcher:settings.board&&settings.workerEnabled&&settings.workerModel?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:foundryTransport(settings.endpoint, settings.deployment, settings.credential), log,
     brainFactory: settings.trial?undefined:(approvals,changed,jobs,evolution,identity,schedules)=>{const brain:Brain=new Brain(settings.brainModel,settings.brainThinking,
       ()=>sdkDriver({cwd:settings.brainCwd,sessionDir:settings.brainSessionDir,model:settings.brainModel,thinking:settings.brainThinking,approvals,jobs,mcp:settings.brainMcp,terminal,notice:()=>notice(),evolution,identity,schedules,from:()=>brain.chat(),releaseSkills:join(repo,".pi/skills")}),changed,45_000,()=>JSON.stringify({ownersLocalTime:identity?.localTime()||"unknown",repositories:settings.repos,jobs:jobs?.list().filter(j=>!["done","cancelled"].includes(j.state)).map(({id,title,cwd,useWorktree,state,question,update})=>({id,title,cwd,useWorktree,state,question,update}))||[],boardConfigured:!!jobs,selfUpdates:evolution?.list()}));return brain;},
   });

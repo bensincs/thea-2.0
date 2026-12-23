@@ -1,6 +1,7 @@
 {
   "name": "@thea/server",
   "dependencies": {
+    "@thea/backup": "workspace:*",
     "@thea/brain": "workspace:*",
     "@thea/db": "workspace:*",
     "@thea/jobs": "workspace:*",

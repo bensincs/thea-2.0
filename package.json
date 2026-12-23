@@ -30,7 +30,8 @@
     "probe:rex": "tsx scripts/probes/rex.ts",
     "probe:vikunja": "tsx scripts/probes/vikunja.ts",
     "probe:voice-browser": "tsx scripts/probes/voice-browser.ts",
-    "probe:vikunja-local": "tsx scripts/probes/vikunja-local.ts"
+    "probe:vikunja-local": "tsx scripts/probes/vikunja-local.ts",
+    "backup": "tsx --conditions=development scripts/backup.ts"
   },
   "dependencies": {
     "@azure/identity": "4.14.1",

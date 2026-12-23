@@ -115,6 +115,18 @@ resource cognitiveServicesAccess 'Microsoft.Authorization/roleAssignments@2022-0
   }
 }
 
+@description('Encrypted nightly backups.')
+module backup 'backup.bicep' = {
+  name: 'thea-backup'
+  params: {
+    location: location
+    tags: tags
+    principalId: principalId
+    principalType: principalType
+  }
+}
+
+output backupAccount string = backup.outputs.account
 output accountName string = foundry.name
 output accountId string = foundry.id
 output openAiEndpoint string = 'https://${foundry.name}.openai.azure.com/'

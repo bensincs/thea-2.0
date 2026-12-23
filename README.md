@@ -414,6 +414,26 @@ lists and cancels them (`GET /api/reminders`, `POST /api/reminders/cancel`).
 **iPhone Action Button:** Settings → Action Button → Shortcut → Thea → Talk to Thea. It
 opens the app and starts a call. If the call is on another device it offers to move it.
 
+## Backups
+
+**Off for now.** The storage exists, but company policy blocks access to it from outside its
+own network. Once the server is on that network, run `yarn backup setup` to turn this on.
+
+Each night after 3:00 on the owner's clock, Thea backs up her database, settings, brain
+history and job board to Azure storage, encrypted on this machine first with
+[age](https://age-encryption.org). Only the owner's recovery key opens them; the server
+never keeps it. Backups expire after 30 days. If three tries fail in a row she says so on
+WhatsApp. Her WhatsApp and Tailscale logins are left out: sign in again after a restore.
+
+1. `deploy/azure/deploy.sh apply` creates the storage (`backup.bicep`, part of `main.bicep`).
+2. `yarn backup setup STORAGE_ACCOUNT` makes a key, a first backup and a test restore,
+   then shows the key once. Restart Thea afterwards.
+
+`yarn backup now` and `yarn backup list` do what they say. To recover on a new machine,
+sign in to Azure, put the key in a file, then run
+`yarn backup restore KEY_FILE EMPTY_FOLDER latest STORAGE_ACCOUNT`. With Thea stopped,
+move `thea/thea.db`, `thea/brain` and `thea/vikunja` into `.local/`, and `thea/env` to `.env`.
+
 ## One call, any device
 
 Thea has one voice call at a time, and every app shows where it is. **Continue here**
