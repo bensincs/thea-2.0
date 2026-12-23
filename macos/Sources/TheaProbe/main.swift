@@ -47,10 +47,22 @@ import WebRTC
         print("microphone permission here:", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "| virtual devices installed:", audio.installed, "| used by an app now:", audio.usedByApp)
         print("microphones:", audio.microphones.map(\.name), "speakers:", audio.speakers.map(\.name)); return
     }
+    if args.count >= 5, args[1] == "sketches" {
+        // Sketches on the whole camera picture, and on a whiteboard, with real people in front.
+        let context = CIContext(), composer = FigureComposer(), room = CIImage(contentsOf: URL(fileURLWithPath: args[3]))!, page = AnnotationPage(), files = Array(args.dropFirst(4)), sheet = CGContext(data: nil, width: 2560, height: 720 * files.count, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        var small: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small); context.render(composer.fit(room).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)), to: small!); let people = FigureComposer.people(in: small!), faces = FigureComposer.faces(in: small!), place = composer.fitted(Placement(), webcam: room, people: people, context: context).placement, light = composer.light(in: room, placement: place, context: context)
+        for (i, file) in files.enumerated() { let a = Annotation(html: try String(contentsOf: URL(fileURLWithPath: file), encoding: .utf8), width: "large", paper: true)
+            for column in 0..<2 {
+                guard let art = await page.draw(a, look: .standard, on: column == 0 ? .glass : .wall) else { continue }
+                var layer: CIImage?; if column == 0 { layer = AnnotationPage.glass(art, placement: place, look: .standard, size: 1, clear: 0) } else { var spot = WallSpot(x: 0.6, y: 0.27); if i % 2 == 1 { spot.x = 0.8; spot.turn = -40 }; layer = WallPainter().layer(WallItem(face: art, kind: .whiteboard, spot: spot, width: 0.38), placement: place, light: light) }
+                let picture = composer.image(webcam: room, pose: .still(.talking), placement: place, light: light, people: people, faces: faces, items: layer.map { [(column == 0 ? $0 : FigureComposer.grainy($0, frame: i), column == 0 ? Depth.head : .back)] } ?? []); sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: column * 1280, y: (files.count - 1 - i) * 720, width: 1280, height: 720))
+            } }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    }
     if args.count >= 4, args[1] == "pages" {
         // Annotation HTML as it will look, side by side.
         let page = AnnotationPage(), files = args.dropFirst(3), sheet = CGContext(data: nil, width: 1800, height: 1160, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!; sheet.setFillColor(CGColor(gray: 0.45, alpha: 1)); sheet.fill(CGRect(x: 0, y: 0, width: 1800, height: 1160))
-        for (i, file) in files.enumerated() { let parts = file.split(separator: "@"), a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": try String(contentsOf: URL(fileURLWithPath: String(parts[0])), encoding: .utf8), "width": String(parts[1])])); if let art = await page.draw(a, look: .standard, screen: false) { let k = min(880 / Double(art.width), 560 / Double(art.height)), w = Double(art.width) * k, h = Double(art.height) * k; sheet.draw(art, in: CGRect(x: Double(i % 2) * 900 + 10, y: Double(1 - i / 2) * 580 + 10 + 560 - h, width: w, height: h)) } }
+        for (i, file) in files.enumerated() { let parts = file.split(separator: "@"), a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": try String(contentsOf: URL(fileURLWithPath: String(parts[0])), encoding: .utf8), "width": String(parts[1])])); if let art = await page.draw(a, look: .standard, on: .panel) { let k = min(880 / Double(art.width), 560 / Double(art.height)), w = Double(art.width) * k, h = Double(art.height) * k; sheet.draw(art, in: CGRect(x: Double(i % 2) * 900 + 10, y: Double(1 - i / 2) * 580 + 10 + 560 - h, width: w, height: h)) } }
         try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
     }
     if args.count >= 4, args[1] == "walls" {
@@ -58,8 +70,8 @@ import WebRTC
         let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 2560, height: 2160, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!, room = CIImage(contentsOf: URL(fileURLWithPath: args[3]))!, page = AnnotationPage(), all = CGRect(x: 0, y: 0, width: 1280, height: 720)
         let html = args.count > 4 ? try String(contentsOf: URL(fileURLWithPath: args[4]), encoding: .utf8) : "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget for next year</li><li>Hiring two engineers</li><li>Launch date</li></ul>"
         var small: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small); context.render(composer.fit(room).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)), to: small!); let people = FigureComposer.people(in: small!)
-        func wide() async throws -> CGImage { let a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])); guard let made = await page.draw(a, look: .standard, screen: true) else { throw FeedError("The page did not draw.") }; return made }
-        let screen = try await wide(), flat = await page.draw(try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])), look: .standard, screen: false); print("page", screen.width, screen.height)
+        func wide() async throws -> CGImage { let a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])); guard let made = await page.draw(a, look: .standard, on: .wall) else { throw FeedError("The page did not draw.") }; return made }
+        let screen = try await wide(), flat = await page.draw(try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])), look: .standard, on: .panel); print("page", screen.width, screen.height)
         let fitted = composer.fitted(Placement(), webcam: room, people: people, context: context, item: Banner().wallItem(WallSpot())); print("wall", fitted.wall as Any)
         for i in 0..<6 {
             var banner = Banner(), spot = WallSpot(), items: [WallItem] = [], panel: CIImage?; if let wall = fitted.wall { spot.x = wall.x; spot.y = wall.y }
@@ -71,8 +83,8 @@ import WebRTC
             case 4: panel = flat.flatMap { AnnotationPage.panel($0, placement: fitted.placement, look: .standard, size: 1, clear: 0, foot: 0) }
             default: var side = WallSpot(x: 0.86, y: 0.28); side.turn = -50; items = [WallItem(face: screen, kind: .screen, spot: side, width: 0.3), banner.wallItem(WallSpot(x: 0.4, y: 0.13))!]
             }
-            let light = composer.light(in: room, placement: fitted.placement, context: context), start = Date(), layers = items.compactMap { item in WallPainter().layer(item, placement: fitted.placement, light: light).map { (layer: FigureComposer.grainy($0, frame: i), behindPeople: true) } }; if i == 3 { print("wall ms", Int(Date().timeIntervalSince(start) * 1000)) }
-            var picture = composer.image(webcam: room, pose: .still(.listening), placement: fitted.placement, light: light, people: people, wall: layers); if let panel { picture = panel.composited(over: picture) }
+            let light = composer.light(in: room, placement: fitted.placement, context: context), start = Date(), layers = items.compactMap { item in WallPainter().layer(item, placement: fitted.placement, light: light).map { (layer: FigureComposer.grainy($0, frame: i), depth: Depth.back) } }; if i == 3 { print("wall ms", Int(Date().timeIntervalSince(start) * 1000)) }
+            var picture = composer.image(webcam: room, pose: .still(.listening), placement: fitted.placement, light: light, people: people, items: layers); if let panel { picture = panel.composited(over: picture) }
             sheet.draw(context.createCGImage(picture, from: all)!, in: CGRect(x: i % 2 * 1280, y: (2 - i / 2) * 720, width: 1280, height: 720))
         }
         try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return

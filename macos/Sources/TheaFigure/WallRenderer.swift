@@ -6,7 +6,7 @@ import simd
 /// Something solid fixed to a wall: a printed sign, or a screen. Ray-traced, so its thickness, edges and shadow are
 /// right from any angle, then given the webcam's own contrast so it does not look cleaner than the room.
 public struct WallObject {
-    public enum Kind: Int32 { case sign, screen }
+    public enum Kind: Int32 { case sign, screen, whiteboard }
     public var kind: Kind
     /// Camera space, one unit ahead at the middle: x right, y down, z away. `along` and `up` are unit vectors on the wall.
     public var middle, along, up: SIMD3<Double>
@@ -19,7 +19,7 @@ public struct WallObject {
     /// The darkest the camera shows anything here.
     public var black = 0.0
     public init(kind: Kind, middle: SIMD3<Double>, along: SIMD3<Double>, up: SIMD3<Double>, size: SIMD2<Double>, light: SIMD3<Double>, left: SIMD3<Double>, right: SIMD3<Double>) { self.kind = kind; self.middle = middle; self.along = along; self.up = up; self.size = size; self.light = light; self.left = left; self.right = right }
-    var thickness: Double { size.x * (kind == .sign ? 0.017 : 0.05) }
+    var thickness: Double { size.x * (kind == .sign ? 0.017 : kind == .screen ? 0.05 : 0.02) }
 }
 
 public final class WallRenderer {
@@ -94,6 +94,20 @@ public final class WallRenderer {
                     float2 at = (half_ - W * 0.034) * float2(i % 2 ? 1 : -1, i / 2 ? 1 : -1), q = p.xy - at; float rr = W * 0.0105, far = length(q);
                     if (far < rr * 1.7) c *= mix(1.0, 0.62 + 0.38 * smoothstep(rr * 0.9, rr * 1.7, length(q + L.xy * rr * 0.35)), s.light.w);
                     if (far < rr) { float2 k = q / rr; float3 dome = normalize(float3(k * 0.75, 1)); float turn = i * 1.9 + 0.6; float2 cut = float2(cos(turn), sin(turn)); float slot = min(abs(dot(k, cut)), abs(dot(k, float2(-cut.y, cut.x)))); float shine = saturate(dot(dome, L)); c = white * (0.16 + 0.42 * shine + 0.55 * pow(saturate(dot(reflect(d, dome), L)), 14.0)); if (slot < 0.17 && length(k) < 0.62) c *= 0.28; }
+                }
+            } else if (s.kind == 2) {
+                // White enamel in an aluminium frame, with the strokes on its surface.
+                const float border = W * 0.017; float2 room = half_ - border, at = p.xy / room;
+                if (front && all(abs(at) < 1)) {
+                    float3 ink = art.sample(smooth, float2(at.x * 0.5 + 0.5, 0.5 - at.y * 0.5)).rgb; float used = dot(1 - ink, float3(0.333));
+                    float ghost = (noise(p.xy / W * float2(9, 5) + 11) - 0.5) * 0.045 + (noise(p.xy / W * float2(40, 14)) - 0.5) * 0.018;
+                    c = (ink * 1.06 + 0.022) * white * lit * (1 + 0.08 * p.y / half_.y * L.y) * (1 + ghost * (1 - used)); c += white * (pow(gloss, 14.0) * 0.045 + pow(gloss, 120.0) * 0.22 + rim * 0.30 + 0.010);
+                    // The frame stands proud, so it shades the edge nearest the light.
+                    float2 rimAt = p.xy - L.xy / L.z * W * 0.006; float in_ = max(abs(rimAt.x) - room.x, abs(rimAt.y) - room.y); c *= 1 - 0.38 * s.light.w * smoothstep(-W * 0.006, W * 0.002, in_);
+                } else {
+                    float across = front ? saturate(inside / border) : 0.5; float3 metal = float3(0.60,0.61,0.63) * (0.80 + 0.20 * noise(p.xy / W * float2(500, 500))); float round_ = sin(across * 3.1416);
+                    c = metal * white * (side ? 0.45 + 0.5 * saturate(dot(nrm, L)) : 0.52 + 0.50 * round_ * lit) + white * (pow(gloss, 22.0) * 0.28 + rim * 0.2);
+                    if (front) { float2 k = half_ - abs(p.xy); if (k.x < W * 0.030 && k.y < W * 0.030) c = float3(0.075,0.078,0.085) * white * (0.7 + 0.6 * round_) + white * pow(gloss, 18.0) * 0.08; }
                 }
             } else {
                 const float border = W * 0.014; float2 room = half_ - border; float2 at = p.xy / room;

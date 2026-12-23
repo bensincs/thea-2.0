@@ -37,6 +37,8 @@ public struct WallItem {
         item.shadow = s.shadow
         if let light {
             let c = corners(item); item.left = light.white(near: c[0], c[3]); item.right = light.white(near: c[1], c[2]); item.black = light.darkest
+            // Someone standing at one end must not darken it: a wall is lit fairly evenly.
+            let best = item.left.sum() > item.right.sum() ? item.left : item.right; item.left = item.left * 0.35 + best * 0.65; item.right = item.right * 0.35 + best * 0.65
             // A light set by hand brightens the side it comes from.
             if let lamp = s.lamp { let lean = lamp.toward.x * 0.14; item.left = simd_clamp(item.left * (1 - lean), .zero, .one); item.right = simd_clamp(item.right * (1 + lean), .zero, .one) }
         }
@@ -62,7 +64,7 @@ public final class WallPainter {
         let box = item.bounds(placement), room = max(16, box.width * 0.14), area = box.insetBy(dx: -room, dy: -room).integral.intersection(frame)
         guard !area.isEmpty, let drawn = renderer?.image(object, art: item.face, area: area, size: frame.size, focal: WallItem.focal) else { return nil }
         // As soft as the webcam itself, or it would look pasted on.
-        let layer = CIImage(cgImage: drawn).transformed(by: CGAffineTransform(translationX: area.minX, y: frame.height - area.maxY)).applyingGaussianBlur(sigma: item.kind == .sign ? 0.6 : 0.5).cropped(to: frame)
+        let layer = CIImage(cgImage: drawn).transformed(by: CGAffineTransform(translationX: area.minX, y: frame.height - area.maxY)).applyingGaussianBlur(sigma: item.kind == .screen ? 0.5 : 0.6).cropped(to: frame)
         kept = Kept(face: item.face, object: object, layer: layer); return layer
     }
     private static func same(_ a: WallObject, _ b: WallObject) -> Bool { a.middle == b.middle && a.along == b.along && a.up == b.up && a.size == b.size && a.shadow == b.shadow && simd_distance(a.light, b.light) < 0.02 && simd_distance(a.left, b.left) < 0.008 && simd_distance(a.right, b.right) < 0.008 && abs(a.black - b.black) < 0.01 }

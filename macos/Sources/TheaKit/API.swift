@@ -56,6 +56,9 @@ public struct APIError: LocalizedError {
         return boot
     }
 
+    /// The reply exactly as sent, for saving to a file.
+    public func data(_ path: String) async throws -> Data { let (data, response) = try await send(request(path, timeout: 15)); try Self.check(data, response); return data }
+
     public func get<T: Decodable>(_ path: String, as type: T.Type = T.self) async throws -> T {
         let (data, response) = try await send(request(path, timeout: 8))
         try Self.check(data, response)

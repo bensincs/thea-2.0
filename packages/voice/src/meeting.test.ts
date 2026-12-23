@@ -119,3 +119,10 @@ test("a meeting is told the owner's name but none of her memories or changes to 
     f.voice.setMeeting("m", "me", false); f.voice.identityChanged("soul"); await sleep(20); assert.ok(f.sent.some(c => /Kind\./.test(c.content)));
   } finally { await f.voice.shutdown(); f.store.close(); }
 });
+test("a meeting is over when the mode or the call ends, but not while the call refreshes", async () => {
+  const f = service({ rotateMs: 30 }); let ended = 0; f.voice.meetingEnded = () => { ended++; }; try {
+    assert.equal(f.voice.inMeeting(), false); await f.voice.open("a", "me", "v=0", true); assert.equal(f.voice.inMeeting(), true);
+    for (let i = 0; i < 80 && !f.voice.status.reconnect; i++) await sleep(50); assert.equal(f.voice.status.reconnect, true); await f.voice.close("a", "me"); await f.voice.open("b", "me", "v=0", true); assert.equal(ended, 0, "a refresh keeps what is showing");
+    f.voice.setMeeting("b", "me", false); assert.equal(ended, 1); assert.equal(f.voice.inMeeting(), false); f.voice.setMeeting("b", "me", true);
+  } finally { await f.voice.shutdown(); f.store.close(); }
+});

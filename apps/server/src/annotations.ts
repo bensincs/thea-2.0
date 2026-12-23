@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Store } from "@thea/db";
 import { redact } from "@thea/policy";
 import type { Annotation, AnnotationsView } from "@thea/shared";
+import { draw, excalidraw, fontFace, plan, type Sketch } from "./sketch.js";
 
 export class AnnotationError extends Error { status = 400; }
 interface Pack { icons: Record<string, { body: string; width?: number; height?: number }>; aliases?: Record<string, { parent: string }>; width?: number; height?: number }
@@ -46,13 +47,25 @@ export function annotation(input: { html?: unknown; width?: unknown }, icons: Ic
 /** On or off is remembered; what is showing is not, so nothing reappears after a restart. */
 export class Annotations {
   changed: (view: AnnotationsView) => void = () => {};
-  private on: boolean; private showing?: Annotation;
+  /** Nothing goes up unless a meeting is going on. */
+  meeting: () => boolean = () => true;
+  private on: boolean; private showing?: Annotation; private sketched?: { input: unknown; sketch: Sketch };
   constructor(private store: Store, readonly icons: Icons) { this.on = store.db.prepare("SELECT value FROM settings WHERE key='annotations'").get()?.value === "1"; }
   view(): AnnotationsView { return { on: this.on, ...(this.showing ? { showing: this.showing } : {}) }; }
   turn(on: unknown) {
-    if (typeof on !== "boolean") throw new AnnotationError("Expected on or off."); if (on === this.on) return; this.on = on; if (!on) this.showing = undefined;
+    if (typeof on !== "boolean") throw new AnnotationError("Expected on or off."); if (on === this.on) return; this.on = on; if (!on) { this.showing = undefined; this.sketched = undefined; }
     this.store.db.prepare("INSERT INTO settings(key,value) VALUES('annotations',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(on ? "1" : "0"); this.changed(this.view());
   }
-  show(input: { html?: unknown; width?: unknown }): Annotation { if (!this.on) throw new AnnotationError("Annotations are switched off. Your owner can turn on Annotations in Thea's menu."); this.showing = annotation(input, this.icons); this.changed(this.view()); return this.showing; }
-  clear() { if (this.showing) { this.showing = undefined; this.changed(this.view()); } }
+  /** What is up, in the words it was asked for, so it can be changed. */
+  describe(): string | undefined { return this.sketched ? "a sketch made with show_sketch: " + JSON.stringify(this.sketched.input) : this.showing && "HTML made with show_annotation (icons are already drawn in, so write data-icon again when you resend it):\n" + this.showing.html.replace(/<svg class="icon[\s\S]*?<\/svg>|<svg [^>]*class="icon[\s\S]*?<\/svg>/g, "[icon]").slice(0, 5000); }
+  /** The last sketch as an Excalidraw file, even after it was taken down. */
+  file(): object { if (!this.last) throw new AnnotationError("There is no sketch yet."); return excalidraw(this.last, this.icons); }
+  private last?: Sketch;
+  private ready() { if (!this.on) throw new AnnotationError("Annotations are switched off. Your owner can turn on Annotations in Thea's menu."); if (!this.meeting()) throw new AnnotationError("Annotations only work during a call in Meeting mode."); }
+  show(input: { html?: unknown; width?: unknown }): Annotation { this.ready(); this.showing = annotation(input, this.icons); this.sketched = undefined; this.changed(this.view()); return this.showing; }
+  sketch(input: unknown): Annotation {
+    this.ready(); const sketch = plan(input, this.icons); this.last = sketch; this.sketched = { input, sketch };
+    this.showing = { html: fontFace() + draw(sketch, this.icons), width: sketch.width > 760 ? "large" : "medium", paper: true }; this.changed(this.view()); return this.showing;
+  }
+  clear() { if (this.showing) { this.showing = undefined; this.sketched = undefined; this.changed(this.view()); } }
 }

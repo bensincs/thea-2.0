@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Combine
 import Foundation
 import TheaFigure
@@ -51,6 +54,17 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public private(set) var annotations = AnnotationsView() { didSet { showAnnotation() } }
     public func setAnnotations(_ on: Bool) { annotations.on = on; if !on { annotations.showing = nil }; act("/api/annotations", ["on": on]) }
     public func clearAnnotation() { annotations.showing = nil; act("/api/annotations", ["clear": true]) }
+    #if os(macOS)
+    /// Saves the last sketch as a file Excalidraw can open and edit.
+    public func saveSketch() {
+        Task {
+            do {
+                let data = try await api.data("/api/annotations/sketch"), panel = NSSavePanel(); panel.nameFieldStringValue = "Thea sketch.excalidraw"; panel.canCreateDirectories = true
+                NSApp.activate(); if panel.runModal() == .OK, let url = panel.url { try data.write(to: url) }
+            } catch { actionError = error.localizedDescription }
+        }
+    }
+    #endif
     private func showAnnotation() {
         #if os(macOS)
         camera.annotation = annotations.on ? annotations.showing : nil

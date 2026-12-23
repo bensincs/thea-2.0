@@ -408,10 +408,15 @@ plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE
 [HTML]` tries signs and screens on a still.
 
 **Annotations** let Thea show anything she can write as HTML in the picture when her owner
-asks, over the camera or on a **screen on the wall** with the same controls. They can be
-switched on at any time, from the menu or the **Camera** page, and are cleared when no app
-is using Thea Camera any more. In Meeting mode only the owner's requests reach her.
+asks, over the camera or on a **screen on the wall** with the same controls. The switch,
+in the menu and on the **Camera** page, can be left on: nothing goes up unless a call is in
+Meeting mode, where only the owner's requests reach her, and it clears when that ends.
 
+- **Sketches** (`show_sketch`) are Excalidraw: its drawing engine, font and file format, with
+  boxes and arrows laid out automatically. Over the camera the whole picture is the canvas,
+  by default over the body but behind the head; on the wall it is a whiteboard. **Save
+  sketch…** writes a file Excalidraw can open and edit (`GET /api/annotations/sketch`).
+- **Everything else** (`show_annotation`) is HTML on a panel, or on a screen on the wall.
 - Icons: general ones (Lucide), logos (`logo:`), and any folder of SVG files placed in
   `.local/icons/NAME/` as `NAME:`. Microsoft's Azure set works well there; its terms allow
   use in diagrams, so it is not bundled.
