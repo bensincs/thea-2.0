@@ -100,4 +100,28 @@ final class TheaKitTests: XCTestCase {
             if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
         } } } }
     }
+    @MainActor func testTheBoardNeedsMeetingModeAndTheSwitchAndIsGoneAfterwards() {
+        let model = AppModel(defaults: UserDefaults(suiteName: "board-test")!), up = event("board", #"{"kind":"note","text":"Hello"}"#)
+        model.setDrawing(true); XCTAssertFalse(model.drawing, "not outside a meeting"); model.receive(up); XCTAssertNil(model.board)
+        model.previewCall(true); model.receive(up); XCTAssertNil(model.board, "not until switched on"); model.setDrawing(true); model.receive(up); XCTAssertEqual(model.board?.text, "Hello"); XCTAssertNotNil(model.camera.board)
+        model.receive(event("board", "null")); XCTAssertNil(model.camera.board, "Thea can clear it"); model.receive(up)
+        model.setMeeting(false); XCTAssertFalse(model.drawing); XCTAssertNil(model.camera.board); XCTAssertFalse(model.canDraw)
+    }
+    func testBoardsStayInThePictureOppositeHer() throws {
+        let long = (0..<8).map { _ in #"{"text":"\#(String(repeating: "word ", count: 13))"}"# }.joined(separator: ","), boards = [#"{"kind":"list","title":"T","items":[\#(long)]}"#, #"{"kind":"diagram","boxes":["A","B","C","D","E","F","G","H"],"arrows":[{"from":0,"to":1},{"from":1,"to":2},{"from":2,"to":3},{"from":3,"to":4},{"from":4,"to":5},{"from":5,"to":6},{"from":6,"to":7},{"from":7,"to":0}]}"#, #"{"kind":"timer","ends":0}"#, #"{"kind":"number","value":"123456789012"}"#]
+        for json in boards { let board = try JSONDecoder().decode(Board.self, from: Data(json.utf8)); for x in [0.1, 0.89] {
+            var spot = Placement(); spot.x = x; let art = try XCTUnwrap(BoardArt(board, placement: spot, look: .standard, clear: 56, foot: 140)); XCTAssertGreaterThan(art.corner.y, 56); XCTAssertLessThanOrEqual(art.corner.y + CGFloat(art.image.height), 580); XCTAssertEqual(art.corner.x < 640, x > 0.5); XCTAssertLessThanOrEqual(art.corner.x + CGFloat(art.image.width), 1280)
+        } }
+    }
+    func testASignKeepsItsPlaceTurnsWithTheWallAndGoesBehindPeople() throws {
+        var spot = SignSpot(), level = Placement(), down = Placement(); level.horizon = 0.5; down.horizon = -0.2; spot.y = 0.5; let flat = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(level)
+        XCTAssertEqual((flat[0].x + flat[1].x) / 2, 640, accuracy: 1); XCTAssertEqual(flat[0].y, flat[1].y, accuracy: 0.5); XCTAssertEqual(flat[0].x, flat[3].x, accuracy: 0.5, "a level camera sees a plain rectangle"); XCTAssertEqual(flat[1].x - flat[0].x, 1280 * 0.235, accuracy: 1)
+        spot.turn = 40; let turned = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(level); XCTAssertGreaterThan(turned[3].y - turned[0].y, turned[2].y - turned[1].y, "the far side is shorter")
+        spot.turn = 0; let above = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(down); XCTAssertGreaterThan(above[1].x - above[0].x, above[2].x - above[3].x, "looking down, uprights lean apart toward the top")
+        let context = CIContext(), wall = CIImage(color: CIColor(red: 0.8, green: 0.8, blue: 0.8)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)), half = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 288)).composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 512, height: 288)))
+        var hidden = Placement(); hidden.inRoom = false; let picture = FigureComposer().image(webcam: wall, pose: .still(.listening), placement: hidden, light: FigureComposer().light(in: wall, placement: hidden, context: context), people: half, sign: WallSign(Banner(), spot: spot)); var p = [UInt8](repeating: 0, count: 8)
+        for (n, x) in [580, 700].enumerated() { context.render(picture, toBitmap: &p[n * 4], rowBytes: 4, bounds: CGRect(x: x, y: 320, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) }
+        XCTAssertLessThan(Int(p[0]) - Int(p[2]), 12, "someone in front of it covers it"); XCTAssertGreaterThan(Int(p[4]) - Int(p[6]), 60, "elsewhere it shows")
+        XCTAssertEqual(try JSONDecoder().decode(Banner.Shape.self, from: Data("\"hologram\"".utf8)), .bar, "newer shapes never break an older app")
+    }
 }

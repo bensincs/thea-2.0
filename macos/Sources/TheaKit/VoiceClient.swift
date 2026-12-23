@@ -23,7 +23,7 @@ public struct ShareStatus { public var source: ShareSource?; public var busy = f
         let id = UUID().uuidString.lowercased()
         var pc: RTCPeerConnection?, audio: RTCAudioTrack?, video: RTCRtpTransceiver?, channel: RTCDataChannel?
         var events: PeerEvents?, heartbeat: Task<Void, Never>?
-        var started = false, energy: Double?, meeting = false
+        var started = false, energy: Double?, meeting = false, drawing = false
     }
     private struct Shared { let source: ShareSource; let feed: VideoFeed; let track: RTCVideoTrack }
 
@@ -42,6 +42,8 @@ public struct ShareStatus { public var source: ShareSource?; public var busy = f
     public private(set) var muted = false
     /// Quiet unless named, and only the owner's side may ask for actions. The server enforces it.
     public private(set) var meeting = false
+    /// Whether she may draw in the webcam picture. The server allows it only in meeting mode.
+    public private(set) var drawing = false
     /// Reports which side was talking, in milliseconds since the last call.
     var sound: () -> (owner: Double, others: Double)? = { nil }
     public var session: String? { attempt?.id }
@@ -106,8 +108,8 @@ public struct ShareStatus { public var source: ShareSource?; public var busy = f
             for _ in 0..<100 where pc.iceGatheringState != .complete && attempt === current { try await Task.sleep(for: .milliseconds(100)) }
             guard attempt === current else { return }
             guard let sdp = pc.localDescription?.sdp, sdp.contains("a=candidate") else { throw FeedError("No network connection is available for voice.") }
-            current.meeting = meeting; _ = sound()
-            let response = try await api.post("/api/live/session", ["id": current.id, "offer": sdp, "meeting": current.meeting, "device": Self.device, "move": moving])
+            current.meeting = meeting; current.drawing = drawing; _ = sound()
+            let response = try await api.post("/api/live/session", ["id": current.id, "offer": sdp, "meeting": current.meeting, "drawing": current.drawing, "device": Self.device, "move": moving])
             guard attempt === current else { return }
             guard response["id"] as? String == current.id, let answer = response["answer"] as? String else { throw FeedError("Thea returned an invalid voice answer.") }
             try await pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer))
@@ -140,12 +142,12 @@ public struct ShareStatus { public var source: ShareSource?; public var busy = f
         if type == "session.started" { current.started = true; if shared != nil { syncShare(current) }; syncMeeting(current) }
     }
 
-    public func setMeeting(_ on: Bool) { meeting = on; if let attempt { syncMeeting(attempt) } }
+    public func setMeeting(_ on: Bool, drawing draws: Bool = false) { meeting = on; drawing = on && draws; if let attempt { syncMeeting(attempt) } }
     private func syncMeeting(_ current: Attempt) {
-        guard current.started, current.meeting != meeting else { return }
-        let wanted = meeting; current.meeting = wanted
+        guard current.started, current.meeting != meeting || current.drawing != drawing else { return }
+        let wanted = meeting, draws = drawing; current.meeting = wanted; current.drawing = draws
         Task {
-            do { try await api.post("/api/live/session/\(current.id)/meeting", ["on": wanted], timeout: 8) }
+            do { try await api.post("/api/live/session/\(current.id)/meeting", ["on": wanted, "drawing": draws], timeout: 8) }
             // Never leave anyone believing a meeting is protected when it is not.
             catch { if attempt === current { await stop("Meeting mode could not be changed, so the call was ended.") } }
         }

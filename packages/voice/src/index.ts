@@ -2,17 +2,21 @@ import { redact } from "@thea/policy";
 import { Announcements,clip } from "./announcements.js";
 import { randomUUID } from "node:crypto";
 import type { Store } from "@thea/db";
-import { DEVICES, FIXED_REPLY, meetingOff, meetingOn, requestMode, type BrainPort, type IdentityView, type LiveEvent, type Device, type Turn, type Update, type VoiceStatus } from "@thea/shared";
+import { DEVICES, FIXED_REPLY, meetingOff, meetingOn, requestMode, type Board, type BrainPort, type IdentityView, type LiveEvent, type Device, type Turn, type Update, type VoiceStatus } from "@thea/shared";
+import { board, BoardError } from "./board.js";
 import { MeetingFloor } from "./meeting.js";
 import { settle, speechChunks } from "./speech.js";
 import { Transcript } from "./transcript.js";
 import { VoiceError, type Connection, type Transport } from "./transport.js";
+export { BoardError };
 export { checkFoundry, foundryTransport, VoiceError, credential, type Connection, type Transport } from "./transport.js";
 
 export interface VoicePolicy { callGapMs?:number;meetingIdleMs?:number;idleMs?:number;rotateMs?:number;gapMs?:number;coalesceMs?:number;pollMs?:number;context?:()=>string;identity?:()=>IdentityView;localTime?:()=>string|undefined }
 interface Active {
   /** Present while in meeting mode. */
   meeting?: MeetingFloor;
+  /** Whether she may draw in the camera picture. Only ever on in meeting mode. */
+  drawing?: boolean;
   device?: Device; muted?: boolean;
   /** Set when another device takes the call over: its unfinished requests carry on there. */
   moving?: boolean; confirmed?: boolean;
@@ -30,6 +34,8 @@ export class VoiceService {
   private maintenance?:Promise<void>;
   /** Calls belonging to the current meeting, so a refresh never pulls in private history. */
   private meetingCalls:string[]=[];
+  /** Lives only as long as the meeting. */
+  board?:Board;
   private lines:{text:string;event?:string;said?:boolean}[]=[];
   private lastCall=0;private taking=false;
   constructor(private store: Store, private transport: Transport, private publish: (update: Update) => void, private leaseMs = 30_000, private brain?: BrainPort, private timing: (stage:string, milliseconds:number)=>void = ()=>{},private policy:VoicePolicy={}) {
@@ -64,7 +70,7 @@ export class VoiceService {
       return old;
     }finally{this.taking=false;}
   }
-  async open(id: string, owner: string, offer: string, meeting=false, where:{device?:Device;move?:boolean}={}): Promise<string> {
+  async open(id: string, owner: string, offer: string, meeting=false, where:{device?:Device;move?:boolean;drawing?:boolean}={}): Promise<string> {
     if (this.stopping) throw new VoiceError("stopping", "Thea is stopping.", 503);
     if (this.store.session(id)) throw new VoiceError("session_exists", "This connection attempt is already used or cancelled.", 409);
     const previous=where.move&&this.active?.owner!==owner?await this.takeOver(id,where.device):undefined;
@@ -72,8 +78,9 @@ export class VoiceService {
     if (this.stopping) throw new VoiceError("stopping", "Thea is stopping.", 503);
     this.store.reserve(id, owner);this.lastCall=Date.now();
     if(!meeting)this.meetingCalls=[];
+    if(!meeting||!where.drawing)this.showBoard(undefined);
     const active: Active = {
-      id, owner, ...(where.device?{device:where.device}:{}), ...(meeting?{meeting:new MeetingFloor()}:{}), closed: false, heartbeat: Date.now(),opened:Date.now(),captures:0,ready:false,lastActivity:Date.now(),holdUntil:0, userChanged: 0, processed: new Map(), requests: new Set(previous?.moving?previous.requests:[]), settling: Promise.resolve(), tasks: new Set(),
+      id, owner, ...(where.device?{device:where.device}:{}), ...(meeting?{meeting:new MeetingFloor(),drawing:!!where.drawing}:{}), closed: false, heartbeat: Date.now(),opened:Date.now(),captures:0,ready:false,lastActivity:Date.now(),holdUntil:0, userChanged: 0, processed: new Map(), requests: new Set(previous?.moving?previous.requests:[]), settling: Promise.resolve(), tasks: new Set(),
       transcript: new Transcript(this.store, id, turn => {
         this.publish({ type: "turn", data: turn });
         if(!turn.complete)active.lastActivity=Date.now();
@@ -233,9 +240,22 @@ export class VoiceService {
       return false;
     }finally{this.lines=this.lines.filter(other=>other!==line);}
   }
-  setMeeting(id:string,owner:string,on:boolean){
+  private showBoard(next:Board|undefined){if(!next&&!this.board)return;this.board=next;this.publish({type:"board",data:next??null});}
+  mayDraw(){return!!this.active?.meeting&&!this.active.closed&&!!this.active.drawing;}
+  /** Refused outside meeting mode, whoever asks. */
+  draw(input:unknown):Board{
+    if(!this.active?.meeting||this.active.closed)throw new BoardError("The board only works during a call in meeting mode.");
+    if(!this.active.drawing)throw new BoardError("The board is switched off. Your owner can turn on Board in Thea's menu.");
+    const next=board(input);this.showBoard(next);return next;
+  }
+  clearBoard(id?:string,owner?:string){
+    if(id!==undefined&&(this.active?.id!==id||this.active.owner!==owner))throw new VoiceError("not_owner","No active session belongs to this connection.",409);
+    this.showBoard(undefined);
+  }
+  setMeeting(id:string,owner:string,on:boolean,drawing=false){
     const active=this.active;
     if(!active||active.id!==id||active.owner!==owner||active.closed)throw new VoiceError("not_owner","No active session belongs to this connection.",409);
+    active.drawing=on&&drawing;if(!active.drawing)this.showBoard(undefined);
     if(!!active.meeting===on)return;
     active.meeting=on?new MeetingFloor():undefined;
     this.state(this.status.state,active.id);
@@ -318,6 +338,8 @@ export class VoiceService {
     if (!active || active.id !== id) { this.store.cancel(id, owner); return Promise.resolve(); }
     if (active.closing) return active.closing;
     active.closed = true; active.moving = moving;
+    // A refresh of the same meeting keeps what is showing.
+    if(!active.rotationRequested)this.showBoard(undefined);
     this.announcements.uncertain(active.id);
     active.transcript.close();
     this.store.sessionState(id, "closed");

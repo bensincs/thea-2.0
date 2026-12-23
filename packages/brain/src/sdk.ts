@@ -6,7 +6,7 @@ import { approvals, BRAIN_TOOLS, type Approvals } from "@thea/policy";
 import type { Jobs } from "@thea/jobs";
 import type { Identity, Style } from "@thea/db";
 import type { Schedules } from "@thea/schedule";
-import { brainTools, jobTools, JOB_TOOLS,evolutionTools,EVOLVE_TOOLS,type Evolution,memoryTools,MEMORY_TOOLS,scheduleTools,SCHEDULE_TOOLS,lookTools,LOOK_TOOLS } from "@thea/tools";
+import { brainTools, jobTools, JOB_TOOLS,evolutionTools,EVOLVE_TOOLS,type Evolution,memoryTools,MEMORY_TOOLS,scheduleTools,SCHEDULE_TOOLS,lookTools,LOOK_TOOLS,boardTools,BOARD_TOOLS,type BoardPort } from "@thea/tools";
 import { brainTerminal } from "./terminal.js";
 export interface Driver {
   run(prompt: string, firstOutput: () => void): Promise<string>;
@@ -40,7 +40,7 @@ Instructions about building Thea in AGENTS.md are for development; do not start 
 `;
 /** Models this GitHub Copilot login can use. */
 export async function availableModels():Promise<string[]>{return(await (await ModelRuntime.create()).getAvailable()).filter(model=>model.provider==="github-copilot").map(model=>model.id);}
-async function openDriver(options: {cwd:string;sessionDir:string;model:string;thinking:string;approvals:Approvals;onTool?:(name:string)=>void;jobs?:Jobs;mcp?:boolean;terminal?:boolean;notice?:()=>string|undefined;evolution?:Evolution;identity?:Identity;schedules?:Schedules;style?:Style;from?:()=>string|undefined;releaseSkills?:string}): Promise<Driver> {
+async function openDriver(options: {cwd:string;sessionDir:string;model:string;thinking:string;approvals:Approvals;onTool?:(name:string)=>void;jobs?:Jobs;mcp?:boolean;terminal?:boolean;notice?:()=>string|undefined;evolution?:Evolution;identity?:Identity;schedules?:Schedules;style?:Style;board?:BoardPort;from?:()=>string|undefined;releaseSkills?:string}): Promise<Driver> {
   if (!options.model) throw new Error("THEA_BRAIN_MODEL is required. No model fallback is allowed.");
   const levels = ["off","minimal","low","medium","high","xhigh","max"] as const;
   const thinking = levels.find(level=>level===options.thinking);
@@ -51,10 +51,10 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
   const model=available.find(model=>model.id===options.model);
   if(!model) throw new Error(`Copilot model ${options.model} is unavailable. Check /login github-copilot. Available: ${available.map(m=>m.id).join(", ")||"none"}.`);
   const settings=SettingsManager.create(options.cwd,agentDir);
-  settings.applyOverrides({retry:{enabled:false},cacheWarming:"off",compaction:{enabled:true},defaultTools:[...BRAIN_TOOLS.map(name=>"+"+name),...(options.jobs?JOB_TOOLS.map(name=>"+"+name):[]),...(options.evolution?EVOLVE_TOOLS.map(name=>"+"+name):[]),...(options.identity?MEMORY_TOOLS.map(name=>"+"+name):[]),...(options.schedules?SCHEDULE_TOOLS.map(name=>"+"+name):[]),...(options.style?LOOK_TOOLS.map(name=>"+"+name):[])]});
+  settings.applyOverrides({retry:{enabled:false},cacheWarming:"off",compaction:{enabled:true},defaultTools:[...BRAIN_TOOLS.map(name=>"+"+name),...(options.jobs?JOB_TOOLS.map(name=>"+"+name):[]),...(options.evolution?EVOLVE_TOOLS.map(name=>"+"+name):[]),...(options.identity?MEMORY_TOOLS.map(name=>"+"+name):[]),...(options.schedules?SCHEDULE_TOOLS.map(name=>"+"+name):[]),...(options.style?LOOK_TOOLS.map(name=>"+"+name):[]),...(options.board?BOARD_TOOLS.map(name=>"+"+name):[])]});
   const loader=new DefaultResourceLoader({
     cwd:options.cwd,agentDir,settingsManager:settings,noExtensions:true,additionalSkillPaths:options.releaseSkills?[options.releaseSkills]:[],
-    extensionFactories:[createCodemodeExtension({mode:"on"}),createToolSearchExtension(),...(options.mcp===false?[]:[createMcpExtension({startupWaitMs:0,openUrl:async()=>{throw new Error("Use an existing Pi MCP login; interactive sign-in is not opened by the background service.");}})]),approvals(options.approvals),brainTools(options.cwd,options.approvals),...(options.jobs?[jobTools(options.jobs)]:[]),...(options.evolution?[evolutionTools(options.evolution)]:[]),...(options.identity?[memoryTools(options.identity)]:[]),...(options.schedules?[scheduleTools(options.schedules,options.from||(()=>undefined))]:[]),...(options.style?[lookTools(options.style,()=>options.identity?.mayLearn()??true)]:[])],
+    extensionFactories:[createCodemodeExtension({mode:"on"}),createToolSearchExtension(),...(options.mcp===false?[]:[createMcpExtension({startupWaitMs:0,openUrl:async()=>{throw new Error("Use an existing Pi MCP login; interactive sign-in is not opened by the background service.");}})]),approvals(options.approvals),brainTools(options.cwd,options.approvals),...(options.jobs?[jobTools(options.jobs)]:[]),...(options.evolution?[evolutionTools(options.evolution)]:[]),...(options.identity?[memoryTools(options.identity)]:[]),...(options.schedules?[scheduleTools(options.schedules,options.from||(()=>undefined))]:[]),...(options.style?[lookTools(options.style,()=>options.identity?.mayLearn()??true)]:[]),...(options.board?[boardTools(options.board)]:[])],
     appendSystemPrompt:[INSTRUCTIONS],
   });
   await loader.reload();
@@ -66,13 +66,13 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
     settingsManager:settings,resourceLoader:loader,sessionManager:manager,
     // Settings defaults do not override the loadout restored from a transcript.
     // SDK tool modifiers do, without filtering newly registered MCP tools.
-    tools:[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[])].map(name=>"+"+name),
+    tools:[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[]),...(options.board?BOARD_TOOLS:[])].map(name=>"+"+name),
   });
   if(modelFallbackMessage||session.model?.id!==options.model||session.model.provider!=="github-copilot"){
     session.dispose();throw new Error("Pi did not select the configured Copilot model; refusing a fallback.");
   }
   await session.bindExtensions({mode:"json",onError:()=>{}});
-  const required=[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[])];
+  const required=[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[]),...(options.board?BOARD_TOOLS:[])];
   if(required.some(name=>!session.getActiveToolNames().includes(name))){session.dispose();throw new Error("Thea brain extensions did not activate all required tools.");}
   const stopTerminal=options.terminal?brainTerminal(session,undefined,options.notice):undefined;
   let cancelled=false;

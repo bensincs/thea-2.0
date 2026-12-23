@@ -23,9 +23,9 @@ export class Style {
     else if (input.banner !== undefined) {
       if (!isObject(input.banner)) throw new StyleError("Expected a banner."); known(input.banner, DEFAULT_STYLE.banner); const { text, color, size, shape, icon } = input.banner;
       if (text !== undefined && (typeof text !== "string" || !text.trim() || text.length > 120)) throw new StyleError("Write 1 to 120 characters for the banner.");
-      if (shape !== undefined && shape !== "bar" && shape !== "pill") throw new StyleError("The banner is a bar or a pill.");
+      if (shape !== undefined && !["bar", "pill", "sign"].includes(shape as string)) throw new StyleError("The banner is a bar, a pill or a sign.");
       if (icon !== undefined && typeof icon !== "boolean") throw new StyleError("Expected icon to be on or off.");
-      next.banner = { ...next.banner, ...(text !== undefined ? { text: (text as string).replace(/\s+/g, " ").trim() } : {}), ...(color !== undefined ? { color: hex(color, "The banner's colour") } : {}), ...(size !== undefined ? { size: between(size, 0.6, 1.8, "Banner size") } : {}), ...(shape !== undefined ? { shape: shape as "bar" | "pill" } : {}), ...(icon !== undefined ? { icon: icon as boolean } : {}) };
+      next.banner = { ...next.banner, ...(text !== undefined ? { text: (text as string).replace(/\s+/g, " ").trim() } : {}), ...(color !== undefined ? { color: hex(color, "The banner's colour") } : {}), ...(size !== undefined ? { size: between(size, 0.6, 1.8, "Banner size") } : {}), ...(shape !== undefined ? { shape: shape as "bar" | "pill" | "sign" } : {}), ...(icon !== undefined ? { icon: icon as boolean } : {}) };
     }
     this.saved = next; const view = this.view(); if (JSON.stringify(view) === before) return view;
     this.store.transaction(() => { this.store.db.prepare("INSERT INTO settings(key,value) VALUES('style',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(next)); this.store.decision(actor, "style", "style_changed"); });

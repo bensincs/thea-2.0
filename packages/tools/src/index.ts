@@ -4,6 +4,7 @@ import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { redact, type Approvals } from "@thea/policy";
 export {jobTools, JOB_TOOLS} from "./jobs.js";
+export {boardTools,BOARD_TOOLS,type BoardPort} from "./board.js";
 export {scheduleTools,SCHEDULE_TOOLS} from "./schedule.js";
 export {memoryTools,MEMORY_TOOLS,lookTools,LOOK_TOOLS} from "./memory.js";
 export {Evolution,evolutionTools,EVOLVE_TOOLS,type EvolutionOptions} from "./evolve.js";

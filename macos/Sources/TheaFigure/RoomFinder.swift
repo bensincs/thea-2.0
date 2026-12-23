@@ -51,6 +51,20 @@ public struct RoomFinder {
         } }
         return n > 0 ? (color / n, rough / n, blocked / n) : (color, 99, 1)
     }
+    /// The middle of a plain, unblocked piece of wall big enough for a sign, as fractions of the picture.
+    /// Prefers high and central, and keeps away from where Thea stands.
+    public func wall(width: Double, aspect: Double, avoiding thea: Placement) -> SIMD2<Double>? {
+        let rx = Double(w) * width / 2, ry = rx * aspect, camera = RoomCamera(thea, size: CGSize(width: w, height: h)), head = camera.project(SIMD3(0, 178, 0)), feet = camera.project(.zero), half = (feet.y - head.y) * 0.34
+        var best: SIMD2<Double>?, top = -Double.infinity
+        // Meeting apps trim the edges of small pictures.
+        for y in stride(from: ry + 20, through: Double(h) * 0.52, by: 6) { for x in stride(from: rx + 28, through: Double(w) - rx - 28, by: 8) {
+            if thea.inRoom, abs(x - feet.x) < rx + half, y + ry > head.y - 6 { continue }
+            let here = patch(x, y, rx * 1.06, ry * 1.12); guard here.people < 0.02 else { continue }
+            let light = (here.color.x + here.color.y + here.color.z) / 3, score = -here.rough * 3 - abs(x / Double(w) - 0.5) * 9 - y / Double(h) * 8 - (light < 45 ? 8 : 0)
+            if score > top { top = score; best = SIMD2(x / Double(w), y / Double(h)) }
+        } }
+        return top > -30 ? best : nil
+    }
     /// A spot low in the picture that looks like floor and that nobody is in front of.
     public func place(_ start: Placement) -> Placement {
         var best = start.valid, top = -Double.infinity

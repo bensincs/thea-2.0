@@ -3,7 +3,11 @@ import TheaFigure
 
 /// A strip across the top of her webcam picture, telling everyone she is there.
 public struct Banner: Codable, Equatable {
-    public enum Shape: String, Codable { case bar, pill }
+    public enum Shape: String, Codable {
+        case bar, pill, sign
+        /// A shape from a newer Thea shows as a bar rather than breaking this app.
+        public init(from decoder: Decoder) throws { self = Shape(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .bar }
+    }
     public var text = "Thea is active in this meeting", color = "#FFB020", size = 1.0, shape = Shape.bar, icon = true
     public init() {}
 }
@@ -55,16 +59,57 @@ struct BannerCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: $camera.bannerOn) { VStack(alignment: .leading, spacing: 3) { Text("Banner").font(.system(size: 14, weight: .semibold)); Text("A notice across the top of Thea Camera, so everyone knows she is there.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
-            if !camera.previewing, let art = banner.image() {
+            if !camera.previewing, banner.shape == .sign, let sign = WallSign(banner, spot: SignSpot()) {
+                ZStack { LinearGradient(colors: [Color(white: 0.8), Color(white: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing); Image(decorative: sign.face, scale: 1).resizable().scaledToFit().padding(16).shadow(color: .black.opacity(0.4), radius: 5, x: 2, y: 4) }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
+            } else if !camera.previewing, let art = banner.image() {
                 ZStack(alignment: .top) { LinearGradient(colors: [Color(white: 0.34), Color(white: 0.22)], startPoint: .top, endPoint: .bottom); Image(decorative: art, scale: 1).resizable().scaledToFit() }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
             }
             FormRow("Says") { TextField("Thea is active in this meeting", text: Binding(get: { banner.text }, set: { text in model.restyle { $0.banner.text = String(text.prefix(120)) } })).textFieldStyle(.roundedBorder) }
             FormRow("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { banner.color }, set: { color in model.restyle { $0.banner.color = color } })) }
-            FormRow("Shape") { Picker("", selection: Binding(get: { banner.shape }, set: { shape in model.restyle { $0.banner.shape = shape } })) { Text("Full width").tag(Banner.Shape.bar); Text("Pill").tag(Banner.Shape.pill) }.pickerStyle(.segmented).labelsHidden().frame(width: 200) }
-            FormRow("Size") { Slider(value: Binding(get: { banner.size }, set: { size in model.restyle { $0.banner.size = size } }), in: 0.6...1.8) }
+            FormRow("Shape") { Picker("", selection: Binding(get: { banner.shape }, set: { shape in model.restyle { $0.banner.shape = shape } })) { Text("Full width").tag(Banner.Shape.bar); Text("Pill").tag(Banner.Shape.pill); Text("Sign on the wall").tag(Banner.Shape.sign) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
+            if banner.shape != .sign { FormRow("Size") { Slider(value: Binding(get: { banner.size }, set: { size in model.restyle { $0.banner.size = size } }), in: 0.6...1.8) } }
             SwitchRow("Warning symbol", Binding(get: { banner.icon }, set: { icon in model.restyle { $0.banner.icon = icon } }))
             HStack { Text("Meeting apps may show it back to front in your own preview. Everyone else sees it the right way round.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); Spacer(); if banner != Banner() { Button("Reset") { model.restyle { $0.banner = Banner() } }.controlSize(.small) } }
         }.font(.system(size: 13)).card()
+    }
+}
+
+/// The sign's place in this room, with the same controls Thea has.
+struct SignCard: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var camera: TheaCamera
+    var body: some View {
+        if camera.bannerOn, model.style.banner.shape == .sign {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("The sign's place in the picture").font(.system(size: 14, weight: .semibold))
+                Text(camera.previewing ? "Drag it in the preview to hang it somewhere else." : "Turn on Preview to drag it where you want.").font(.system(size: 12)).foregroundStyle(.secondary)
+                HStack { Button(camera.fitting ? "Looking…" : "Find a clear wall") { camera.hangSign() }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.signSpot = SignSpot(); model.restyle { $0.banner.size = 1 } }.controlSize(.small) }
+                if let note = camera.signNote { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                EndsRow("Size", Binding(get: { model.style.banner.size }, set: { size in model.restyle { $0.banner.size = size } }), 0.6...1.8, "Small", "Large")
+                EndsRow("Wall angle", Binding(get: { -camera.signSpot.turn }, set: { camera.signSpot.turn = -$0 }), -65...65, "Left wall", "Right wall")
+                EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
+                LampRows(lamp: $camera.signSpot.lamp)
+                EndsRow("Shadow", $camera.signSpot.shadow, 0...1, "Faint", "Strong")
+                SwitchRow("Let people pass in front of it", $camera.signSpot.behindPeople)
+            }.font(.system(size: 13)).card()
+        }
+    }
+}
+/// A slider with a word at each end.
+struct EndsRow: View {
+    let title: String; @Binding var value: Double; let range: ClosedRange<Double>, low: String, high: String
+    init(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ low: String, _ high: String) { self.title = title; _value = value; self.range = range; self.low = low; self.high = high }
+    var body: some View { HStack { Text(title).frame(width: 92, alignment: .leading); Text(low).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 60, alignment: .trailing); Slider(value: $value, in: range).accessibilityLabel(title); Text(high).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 52, alignment: .leading) } }
+}
+/// Light taken from the room, or set by hand.
+struct LampRows: View {
+    @Binding var lamp: Placement.Lamp?
+    var body: some View {
+        SwitchRow("Light from the room", Binding(get: { lamp == nil }, set: { lamp = $0 ? nil : Placement.Lamp(around: -60, high: 45) }))
+        if lamp != nil {
+            EndsRow("Light from", Binding(get: { lamp?.around ?? 0 }, set: { lamp?.around = $0 }), -180...180, "Behind", "Behind")
+            EndsRow("Light height", Binding(get: { lamp?.high ?? 45 }, set: { lamp?.high = $0 }), 12...85, "Low", "Overhead")
+        }
     }
 }
 

@@ -30,6 +30,8 @@ export class Brain implements BrainPort {
   }
   /** True only while answering a person, not while handling background events. */
   conversing(){return !!this.active&&this.active.item.request.source!=="event";}
+  /** True while answering something the owner said in meeting mode. */
+  inMeeting(){return !!this.active?.item.request.meeting;}
   /** The WhatsApp chat being answered now, if that is where the request came from. */
   chat(){const channel=this.active?.item.request.channel;return channel?.startsWith("whatsapp:")?channel.slice(9):undefined;}
   health(){return {...this.status,...(this.driver?.tools?{tools:this.driver.tools()}: {})};}

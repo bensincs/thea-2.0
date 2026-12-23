@@ -400,6 +400,18 @@ showing is kept on each Mac and switched on the **Camera** page.
 bottom. Off by default and set on each Mac. Only her own words from a call on that Mac
 are used, never other people's, WhatsApp replies or calls on other devices.
 
+The banner can also be a **sign on the wall**: a painted board hung in the room behind
+everyone, seen through the same lens as Thea, lit and shadowed by the room, with people
+passing in front. It has her controls (size, camera angle, light, shadow) plus the wall's
+angle, and **Find a clear wall** hangs it. Where it hangs is kept on each Mac.
+`TheaProbe signs FILE PICTURE` tries it on a still.
+
+**Board** lets Thea show a list, note, number, table, countdown or simple diagram in the
+picture when her owner asks. It exists only during a call in Meeting mode, starts switched
+off every time, and is taken down when it is switched off or the meeting ends. The server
+enforces that, and only the owner's own voice reaches it. She or the menu can clear it.
+`scripts/probes/board.ts --run` checks it with a guest trying too (paid).
+
 **Her look** lives in `Sources/TheaFigure`: one pose model and a Metal ray tracer
 that draws her in the menu, on the webcam and in the app icon, with a flat
 fallback where there is no GPU. She is shown asleep whenever she cannot hear.

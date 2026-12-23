@@ -37,9 +37,11 @@ public struct Popover: View {
             }
             VStack(spacing: 0) {
                 if model.inCall || inOtherApp { row("Meeting mode", "person.2.fill", Binding(get: { model.meeting }, set: { model.setMeeting($0) })) }
+                if model.canDraw { row("Board", "rectangle.and.pencil.and.ellipsis", Binding(get: { model.drawing }, set: { model.setDrawing($0) })) }
                 if inOtherApp { row("Others hear Thea", "speaker.wave.2.fill", $audio.othersHearThea) }
             }.background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 12).padding(.top, 14)
             if model.brain?.state == "working" { link("She is working on something", "Stop") { model.act("/api/brain/stop") } }
+            if model.board != nil { link("Showing something on camera", "Clear", model.clearBoard) }
             if attention > 0 { link("\(attention) thing\(attention == 1 ? " needs" : "s need") you", "Open", openWindow) }
             if let error = audio.error ?? model.actionError { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 10) }
             HStack { Button("Open Thea", action: openWindow); Spacer(); Button("Quit", action: quit) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 13)
@@ -162,6 +164,8 @@ struct DevicesPage: View {
 
 struct CameraCard: View {
     @ObservedObject var camera: TheaCamera
+    @State private var held: TheaCamera.Held?
+    @State private var from = CGPoint.zero
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -174,7 +178,12 @@ struct CameraCard: View {
             SwitchRow("Preview", $camera.previewing)
             if camera.previewing {
                 CameraPicture(camera: camera).clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay { GeometryReader { space in Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { drag in guard camera.placement.inRoom else { return }; camera.placement.x = drag.location.x / space.size.width; camera.placement.y = drag.location.y / space.size.height; camera.placement = camera.placement.valid }) } }
+                    .overlay { GeometryReader { space in Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                        func spot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x / space.size.width, y: p.y / space.size.height) }
+                        if held == nil { let start = spot(drag.startLocation); held = camera.grab(CGPoint(x: start.x * FigureComposer.size.width, y: start.y * FigureComposer.size.height)); from = CGPoint(x: camera.signSpot.x - start.x, y: camera.signSpot.y - start.y) }
+                        let now = spot(drag.location)
+                        switch held { case .sign: var next = camera.signSpot; next.x = now.x + from.x; next.y = now.y + from.y; camera.signSpot = next.valid; case .thea: var next = camera.placement; next.x = now.x; next.y = now.y; camera.placement = next.valid; case nil: break }
+                    }.onEnded { _ in held = nil }) } }
                 Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.font(.system(size: 13)).card().onAppear { camera.refresh() }.onDisappear { camera.previewing = false }
@@ -191,20 +200,13 @@ struct PlacementCard: View {
             if camera.placement.inRoom {
                 HStack { Button(camera.fitting ? "Looking…" : "Auto fit to room") { camera.fitToRoom() }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.placement = Placement() }.controlSize(.small) }
                 if let note = camera.fitNote { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                row("Size", $camera.placement.height, 0.25...1, "Small", "Tall")
-                row("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
-                SwitchRow("Light from the room", Binding(get: { camera.placement.lamp == nil }, set: { camera.placement.lamp = $0 ? nil : Placement.Lamp(around: -60, high: 45) }))
-                if camera.placement.lamp != nil {
-                    row("Light from", Binding(get: { camera.placement.lamp?.around ?? 0 }, set: { camera.placement.lamp?.around = $0 }), -180...180, "Behind", "Behind")
-                    row("Light height", Binding(get: { camera.placement.lamp?.high ?? 45 }, set: { camera.placement.lamp?.high = $0 }), 12...85, "Low", "Overhead")
-                }
-                row("Shadow", $camera.placement.shadow, 0...1, "Faint", "Strong")
+                EndsRow("Size", $camera.placement.height, 0.25...1, "Small", "Tall")
+                EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
+                LampRows(lamp: $camera.placement.lamp)
+                EndsRow("Shadow", $camera.placement.shadow, 0...1, "Faint", "Strong")
                 SwitchRow("Let people pass in front of her", $camera.placement.behindPeople)
             }
         }.font(.system(size: 13)).card()
-    }
-    private func row(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ low: String, _ high: String) -> some View {
-        HStack { Text(title).frame(width: 92, alignment: .leading); Text(low).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 60, alignment: .trailing); Slider(value: value, in: range).accessibilityLabel(title); Text(high).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 52, alignment: .leading) }
     }
 }
 

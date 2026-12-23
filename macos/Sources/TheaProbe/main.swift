@@ -47,6 +47,35 @@ import WebRTC
         print("microphone permission here:", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "| virtual devices installed:", audio.installed, "| used by an app now:", audio.usedByApp)
         print("microphones:", audio.microphones.map(\.name), "speakers:", audio.speakers.map(\.name)); return
     }
+    if args.count >= 4, args[1] == "signs" {
+        // Hung by Auto fit, then moved, turned, recoloured and made longer, with real people passing in front.
+        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!, room = CIImage(contentsOf: URL(fileURLWithPath: args[3]))!
+        var small: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small); context.render(composer.fit(room).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)), to: small!); let people = FigureComposer.people(in: small!)
+        let start = Date(), fitted = composer.fitted(Placement(), webcam: room, people: people, context: context, sign: WallSign(Banner(), spot: SignSpot())); print("fit ms", Int(Date().timeIntervalSince(start) * 1000), "wall", fitted.wall as Any, "angle", fitted.foundAngle, fitted.placement.horizon)
+        for i in 0..<6 {
+            var banner = Banner(), spot = SignSpot(), place = fitted.placement; if let wall = fitted.wall { spot.x = wall.x; spot.y = wall.y }
+            switch i { case 1: banner.color = "#3E7BFA"; banner.text = "Thea is in this meeting"; spot.y += 0.2; case 2: banner.color = "#FFFFFF"; banner.icon = false; spot.x = 0.86; spot.y = 0.36; spot.turn = -52; case 3: banner.color = "#E5484D"; banner.text = "Please note: Thea, an AI assistant, is listening to this meeting"; banner.size = 1.5; spot.x = 0.3; spot.y = 0.3; case 4: banner.color = "#16181F"; banner.size = 1.8; spot.x = 0.45; spot.y = 0.42; place.x = 0.7; place.y = 0.8; case 5: banner.size = 0.7; spot.x = 0.12; spot.y = 0.2; spot.turn = 40; default: break }
+            let light = composer.light(in: room, placement: place, context: context), picture = composer.image(webcam: room, pose: .still(.listening), placement: place, light: light, people: people, sign: WallSign(banner, spot: spot))
+            sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: i % 3 * 640, y: 360 + (1 - i / 3) * 360, width: 640, height: 360))
+        }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    }
+    if args.count >= 3, args[1] == "boards" {
+        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1920, height: 720, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        let room = args.count > 3 ? CIImage(contentsOf: URL(fileURLWithPath: args[3]))! : CIImage(color: CIColor(red: 0.62, green: 0.6, blue: 0.57)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)); var left = Placement(); left.x = 0.14; left.y = 0.93
+        let ends = (Date().timeIntervalSince1970 + 298) * 1000, boards = [
+            #"{"kind":"list","title":"Agenda","items":[{"text":"Budget for next year","done":true},{"text":"Hiring two more engineers before the summer launch"},{"text":"Launch date"}]}"#, #"{"kind":"timer","title":"Break","ends":\#(ends)}"#,
+            #"{"kind":"diagram","title":"How it connects","boxes":["iPhone app","Mac app","Tailscale","Thea server","Brain","Workers","Voice service"],"arrows":[{"from":0,"to":2},{"from":1,"to":2},{"from":2,"to":3},{"from":3,"to":4},{"from":3,"to":6},{"from":4,"to":5}]}"#, #"{"kind":"table","title":"Options","rows":[["Plan","Cost","Ready"],["Stay as we are","£0","Now"],["Private link","£8 a month","January"],["New subscription","£12","March"]]}"#,
+            #"{"kind":"number","value":"412","label":"tests passing"}"#, #"{"kind":"list","title":"Everything we agreed today","items":[{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here","done":true},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"Last one"}]}"#]
+        for (i, json) in boards.enumerated() {
+            let spot = i == 3 || i == 4 ? left : Placement(), look = i == 4 ? Look(color: "#2FD3C4") : .standard, strip = i % 2 == 0 ? Banner().image() : nil, clear = CGFloat(strip?.height ?? 0); var picture = composer.image(webcam: room, pose: .still(.talking), placement: spot, light: composer.light(in: room, placement: spot, context: context))
+            if let art = BoardArt(try JSONDecoder().decode(Board.self, from: Data(json.utf8)), placement: spot, look: look, clear: clear, foot: i == 5 ? 140 : 0) { picture = art.layer.composited(over: picture) }
+            if let caption = Caption(i == 5 ? "That's everything we agreed. Shall I send it round?" : "It's up.", place: i == 5 ? .bottom : .bubble, placement: spot, look: look, clear: clear) { picture = CIImage(cgImage: caption.image).transformed(by: CGAffineTransform(translationX: caption.corner.x, y: 720 - caption.corner.y - CGFloat(caption.image.height))).composited(over: picture) }
+            if let strip { picture = CIImage(cgImage: strip).transformed(by: CGAffineTransform(translationX: 0, y: 720 - CGFloat(strip.height))).composited(over: picture) }
+            sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: i % 3 * 640, y: (1 - i / 3) * 360, width: 640, height: 360))
+        }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    }
     if args.count >= 3, args[1] == "captions" {
         let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1280, height: 1080, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
         let room = args.count > 3 ? CIImage(contentsOf: URL(fileURLWithPath: args[3]))! : CIImage(color: CIColor(red: 0.62, green: 0.6, blue: 0.57)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)), long = "Last night's build passed, with all four hundred and twelve tests green. The staging copy is two days old, so I would refresh that before anyone migrates the billing database."

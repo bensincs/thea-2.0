@@ -47,6 +47,17 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public private(set) var searching = false
     @Published public private(set) var server: URL
     @Published public private(set) var meeting = false
+    /// Off at the start of every meeting, and gone when it ends.
+    @Published public private(set) var drawing = false
+    @Published public private(set) var board: Board? { didSet { showBoard() } }
+    public var canDraw: Bool { meeting && inCall }
+    public func setDrawing(_ on: Bool) { let next = on && canDraw; guard drawing != next else { return }; drawing = next; if !next { board = nil }; voice.setMeeting(meeting, drawing: next) }
+    public func clearBoard() { board = nil; if let session = voice.session { act("/api/live/session/\(session)/clear-board") } }
+    private func showBoard() {
+        #if os(macOS)
+        camera.board = drawing ? board : nil
+        #endif
+    }
     private var following: AnyCancellable?, watching: AnyCancellable?
     private let defaults: UserDefaults
     private var listening: Task<Void, Never>?
@@ -189,6 +200,8 @@ public struct Notice: Equatable { public let title, body: String }
             #if os(macOS)
             if voice.session == nil { camera.say(nil) }
             #endif
+            // A call that is refreshing passes through "connecting"; only a real end reaches off or error.
+            if state == .off || state == .error { if drawing { drawing = false; board = nil; voice.setMeeting(meeting) } }
             listening?.cancel(); listening = nil; speech.value = 0; return }
         guard listening == nil else { return }
         listening = Task { [weak self] in
@@ -197,6 +210,7 @@ public struct Notice: Equatable { public let title, body: String }
     }
     func apply(_ snapshot: Snapshot) {
         if let style = snapshot.style { received(style) }
+        if drawing { board = snapshot.board }
         call = snapshot.voice; turns = snapshot.turns; brain = snapshot.brain; approvals = snapshot.approvals ?? []; jobs = snapshot.jobs ?? []; autonomy = snapshot.autonomy
     }
     /// Only what she says aloud in this Mac's own call. The same feed carries WhatsApp and calls on other devices.
@@ -222,6 +236,8 @@ public struct Notice: Equatable { public let title, body: String }
             if status.state == .error || status.state == .off { Task { await voice.stop(status.message) } } else { state = status.state; message = status.message }
         case .reminder(let due): notify(Notice(title: "Thea", body: due.text))
         case .style(let next): received(next)
+        // Only the device in the meeting shows it.
+        case .board(let next): if drawing || next == nil { board = next }
         case .other: break
         }
     }
@@ -243,7 +259,7 @@ public struct Notice: Equatable { public let title, body: String }
         }
     }
 
-    public func setMeeting(_ on: Bool) { guard meeting != on else { return }; meeting = on; voice.setMeeting(on) }
+    public func setMeeting(_ on: Bool) { guard meeting != on else { return }; meeting = on; if !on { drawing = false; board = nil }; voice.setMeeting(on, drawing: drawing) }
     public func talk() {
         guard online else { return }
         if elsewhere != nil { onElsewhere(); return }
