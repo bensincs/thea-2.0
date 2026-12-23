@@ -399,7 +399,7 @@ showing is kept on each Mac and switched on the **Camera** page.
 The app is light, dark, or follows the Mac, chosen on the **Appearance** page and kept on
 each Mac. `Theme.swift` holds every colour and the parts all pages are built from; a test
 checks that coloured words stay readable in both, whatever colour Thea is. The iPhone app
-is always dark.
+has the same choice behind its gear.
 
 The **app icon** wears her colour. On the Mac it is redrawn whenever her colour or the
 theme changes. iPhones only allow icons built into the app, so it has one for each

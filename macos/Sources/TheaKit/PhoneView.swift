@@ -18,13 +18,13 @@ public struct PhoneView: View {
             ink.ignoresSafeArea()
             if ready { TalkPage(model: model) { editing = true } } else { ServerPage(model: model) { ready = true } }
         }
-        .foregroundStyle(.white).tint(pale).preferredColorScheme(.dark)
-        .sheet(isPresented: $editing) { ZStack { ink.ignoresSafeArea(); ServerPage(model: model) { editing = false } }.foregroundStyle(.white).tint(pale).preferredColorScheme(.dark) }
-        .onAppear { if ready { model.start() } else { model.tailnet.resume() }; answer() }
+        .tint(pale)
+        .sheet(isPresented: $editing) { ZStack { ink.ignoresSafeArea(); ServerPage(model: model) { editing = false } }.tint(pale) }
+        .onAppear { Theme.apply(); if ready { model.start() } else { model.tailnet.resume() }; answer() }
         .onChange(of: request.asked) { answer() }
         // iOS says so with a message each time, so never during a call, and only once a colour has settled.
         .task(id: IconWish(look: model.style.look, free: ready && phase == .active && !model.inCall)) { guard ready, phase == .active, !model.inCall else { return }; try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { AppIcon.match(model.style.look) } }
-        .onChange(of: phase) { if phase == .active, ready { model.reconnect() }; if phase == .background { model.voice.leaveCamera() } }
+        .onChange(of: phase) { if phase == .active { Theme.apply() }; if phase == .active, ready { model.reconnect() }; if phase == .background { model.voice.leaveCamera() } }
     }
 }
 
@@ -39,7 +39,7 @@ struct TalkPage: View {
     private var waiting: Bool { !model.online || (model.cooldown > 0 && !model.inCall) }
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Spacer(); Button(action: settings) { Image(systemName: "gearshape").font(.system(size: 18)).foregroundStyle(.secondary).frame(width: 44, height: 44) }.accessibilityLabel("Server address") }.padding(.horizontal, 12)
+            HStack { Spacer(); Button(action: settings) { Image(systemName: "gearshape").font(.system(size: 18)).foregroundStyle(.secondary).frame(width: 44, height: 44) }.accessibilityLabel("Settings") }.padding(.horizontal, 12)
             if let track = model.share.track { camera(track) } else {
                 Spacer(minLength: 0)
                 Button(action: model.talk) { TheaView(mood: model.mood, speech: model.speech).aspectRatio(240 / 270, contentMode: .fit).frame(maxWidth: 300).contentShape(Rectangle()) }
@@ -51,8 +51,8 @@ struct TalkPage: View {
             Group {
                 if model.inCall {
                     HStack(spacing: 30) {
-                        RoundButton(title: model.muted ? "Unmute" : "Mute", symbol: model.muted ? "mic.slash.fill" : "mic.fill", fill: model.muted ? pale.opacity(0.45) : .white.opacity(0.12), action: model.talk)
-                        RoundButton(title: model.share.source == .camera ? "Stop camera" : "Camera", symbol: model.share.source == .camera ? "video.fill" : "video", fill: model.share.source == .camera ? pale.opacity(0.45) : .white.opacity(0.12)) { model.toggleShare(.camera) }.disabled(model.share.busy)
+                        RoundButton(title: model.muted ? "Unmute" : "Mute", symbol: model.muted ? "mic.slash.fill" : "mic.fill", fill: model.muted ? accent : nil, action: model.talk)
+                        RoundButton(title: model.share.source == .camera ? "Stop camera" : "Camera", symbol: model.share.source == .camera ? "video.fill" : "video", fill: model.share.source == .camera ? accent : nil) { model.toggleShare(.camera) }.disabled(model.share.busy)
                         RoundButton(title: "End", symbol: "phone.down.fill", fill: Color(red: 0.85, green: 0.25, blue: 0.3), action: model.hangUp)
                     }
                 } else if model.elsewhere != nil {
@@ -68,7 +68,7 @@ struct TalkPage: View {
         VideoPreview(track: track).scaleEffect(x: model.share.front ? -1 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(RoundedRectangle(cornerRadius: 24)).accessibilityLabel("What Thea sees")
             .overlay(alignment: .bottomLeading) { TheaView(mood: model.mood, speech: model.speech).frame(width: 96, height: 108).padding(10).allowsHitTesting(false) }
-            .overlay(alignment: .bottomTrailing) { Button(action: model.flipCamera) { Image(systemName: "arrow.triangle.2.circlepath.camera.fill").font(.system(size: 19)).frame(width: 50, height: 50).background(.black.opacity(0.5), in: Circle()) }.disabled(model.share.busy).padding(14).accessibilityLabel(model.share.front ? "Use back camera" : "Use front camera") }
+            .overlay(alignment: .bottomTrailing) { Button(action: model.flipCamera) { Image(systemName: "arrow.triangle.2.circlepath.camera.fill").font(.system(size: 19)).foregroundStyle(.white).frame(width: 50, height: 50).background(.black.opacity(0.5), in: Circle()) }.disabled(model.share.busy).padding(14).accessibilityLabel(model.share.front ? "Use back camera" : "Use front camera") }
             .padding(.horizontal, 16)
             // Someone holding up a phone to show her something is not touching the screen.
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -85,11 +85,13 @@ struct TalkPage: View {
 }
 
 struct RoundButton: View {
-    let title: String, symbol: String, fill: Color
+    let title: String, symbol: String
+    /// Nil for a quiet button.
+    let fill: Color?
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     var body: some View {
-        Button(action: action) { VStack(spacing: 8) { Image(systemName: symbol).font(.system(size: 26, weight: .medium)).frame(width: 74, height: 74).background(fill, in: Circle()); Text(title).font(.footnote).foregroundStyle(.secondary) } }
+        Button(action: action) { VStack(spacing: 8) { Image(systemName: symbol).font(.system(size: 26, weight: .medium)).foregroundStyle(fill == nil ? Color.primary : .white).frame(width: 74, height: 74).background(fill ?? Color.primary.opacity(0.1), in: Circle()); Text(title).font(.footnote).foregroundStyle(Color.secondary) } }
             .buttonStyle(.plain).opacity(enabled ? 1 : 0.35).accessibilityLabel(title)
     }
 }
@@ -104,6 +106,7 @@ struct ServerPage: View {
     @State private var typingAddress = false
     @State private var signingIn = false
     @FocusState private var typing: Bool
+    @AppStorage(Theme.key) private var theme = Theme.system
     init(model: AppModel, done: @escaping () -> Void) { self.model = model; tailnet = model.tailnet; self.done = done }
     private var busy: Bool { checking || model.searching || (tailnet.wanted && !tailnet.running) }
     private var page: URL? { tailnet.status.url.flatMap(URL.init) }
@@ -115,18 +118,21 @@ struct ServerPage: View {
             Text(!Server.isSet() ? (tailnet.running ? "Finding Thea" : "Meet Thea") : "Thea's server").font(.title2.weight(.semibold))
             Text(tailnet.wanted ? tailnet.explain(searching: model.searching) : "Sign in to Tailscale and she will be found for you. You do not need the Tailscale app.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if Server.isSet() { Label(model.online ? "Connected to \(model.server.host ?? "")" : "Trying \(model.server.host ?? "")…", systemImage: "circle.fill").labelStyle(DotLabel(on: model.online)) }
-            if tailnet.running, tailnet.status.servers?.isEmpty != false { Text("No Thea server is on this network yet. Check that hers is signed in to the same one.").font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center) }
+            if tailnet.running, tailnet.status.servers?.isEmpty != false { Text("No Thea server is on this network yet. Check that hers is signed in to the same one.").font(.footnote).foregroundStyle(caution).multilineTextAlignment(.center) }
             if !tailnet.wanted || page != nil {
                 Button { if tailnet.wanted { signingIn = true } else { model.signInToTailscale() } } label: { Text("Sign in with Tailscale").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.borderedProminent).tint(button)
             }
             if typingAddress {
                 TextField("thea.your-network.ts.net", text: $address).keyboardType(.URL).textContentType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go).focused($typing).onSubmit(connect)
-                    .padding(14).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).accessibilityLabel("Server address")
+                    .padding(14).background(well, in: RoundedRectangle(cornerRadius: 12)).accessibilityLabel("Server address")
                 Button(checking ? "Connecting…" : "Connect", action: connect).disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
             } else { Button("Enter an address instead") { typingAddress = true; typing = true }.font(.footnote).foregroundStyle(.secondary) }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(caution).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
             if tailnet.wanted { Button(tailnet.running ? "Sign out of Tailscale" : "Cancel") { Task { await tailnet.signOut() } }.font(.footnote).foregroundStyle(.secondary) }
             Spacer(); Spacer()
+            if Server.isSet() {
+                VStack(spacing: 8) { Text("Theme").font(.footnote.weight(.semibold)).foregroundStyle(.secondary); Picker("Theme", selection: $theme) { ForEach(Theme.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.segmented) }.padding(.bottom, 24).onChange(of: theme) { Theme.apply(theme) }
+            }
         }.padding(.horizontal, 28).frame(maxWidth: 460)
         .onChange(of: page) { signingIn = page != nil }
         .onChange(of: model.server) { done() }

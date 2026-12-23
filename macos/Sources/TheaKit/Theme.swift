@@ -28,17 +28,22 @@ let hair = Color.primary.opacity(0.09), well = Color.primary.opacity(0.06)
 /// Her colour for words and small icons.
 @MainActor var pale: Color { let look = Appearance.shared.look; return shade(look.accent, look.pale) }
 
-#if os(macOS)
-/// Light, dark, or whatever the Mac is set to. Kept on each Mac.
+/// Light, dark, or whatever the device is set to. Kept on each device.
 public enum Theme: String, CaseIterable {
     case system, light, dark
     static let key = "theme"
     var title: String { switch self { case .system: "System"; case .light: "Light"; case .dark: "Dark" } }
     @MainActor public static func apply(_ theme: Theme? = nil) {
         let chosen = theme ?? UserDefaults.standard.string(forKey: key).flatMap(Theme.init) ?? .system
+        #if os(macOS)
         NSApplication.shared.appearance = chosen == .system ? nil : NSAppearance(named: chosen == .dark ? .darkAqua : .aqua)
+        #else
+        // On the window rather than a view, so open sheets change too and System really lets go.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { for window in scene.windows { window.overrideUserInterfaceStyle = chosen == .system ? .unspecified : chosen == .dark ? .dark : .light } }
+        #endif
     }
 }
+#if os(macOS)
 /// Small pictures of each, as in System Settings.
 struct ThemePicker: View {
     @AppStorage(Theme.key) private var theme = Theme.system
