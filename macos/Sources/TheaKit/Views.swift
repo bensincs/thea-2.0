@@ -38,11 +38,11 @@ public struct Popover: View {
             }
             VStack(spacing: 0) {
                 if model.inCall || inOtherApp { row("Meeting mode", "person.2.fill", Binding(get: { model.meeting }, set: { model.setMeeting($0) })) }
-if camera.installed { row("Annotations", "rectangle.and.pencil.and.ellipsis", Binding(get: { model.annotations.on }, set: { model.setAnnotations($0) })) }
+if camera.installed { row("Whiteboard on camera", "rectangle.and.pencil.and.ellipsis", Binding(get: { model.whiteboard.on }, set: { model.setWhiteboardOnCamera($0) })) }
                 if inOtherApp { row("Others hear Thea", "speaker.wave.2.fill", $audio.othersHearThea) }
             }.background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 12).padding(.top, 14)
             if model.brain?.state == "working" { link("She is working on something", "Stop") { model.act("/api/brain/stop") } }
-            if model.annotations.showing != nil { link("Showing on your camera", "Clear", model.clearAnnotation) }
+            if model.whiteboard.live { link("The meeting can see the whiteboard", "Hide") { model.present(false) } }
             if attention > 0 { link("\(attention) thing\(attention == 1 ? " needs" : "s need") you", "Open", openWindow) }
             if let error = audio.error ?? model.actionError { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 10) }
             HStack { Button("Open Thea", action: openWindow); Spacer(); Button("Quit", action: quit) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 13)

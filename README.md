@@ -407,16 +407,19 @@ grain. It has her controls (size, camera angle, light, shadow, people passing in
 plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE PICTURE
 [HTML]` tries signs and screens on a still.
 
-**Annotations** let Thea show anything she can write as HTML in the picture when her owner
-asks, over the camera or on a **screen on the wall** with the same controls. The switch,
-in the menu and on the **Camera** page, can be left on: nothing goes up unless a call is in
-Meeting mode, where only the owner's requests reach her, and it clears when that ends.
+**Thea's whiteboard** is always there. Ask her to draw or write on it at any time, in any
+channel; it is kept, and the Mac app's **Whiteboard** page shows it. Putting it in the
+camera picture is separate: only during a call in Meeting mode, only with **Whiteboard on
+camera** switched on, and only when it is asked for in that meeting or **Show in meeting**
+is pressed. So nothing written earlier can appear by itself, and it leaves the camera when
+the meeting ends without being erased. It goes over the picture or on the wall, with
+Thea's controls.
 
-- **Sketches** (`show_sketch`) are Excalidraw: its drawing engine, font and file format, with
+- **Sketches** (`sketch_on_whiteboard`) are Excalidraw: its drawing engine, font and file format, with
   boxes and arrows laid out automatically. Over the camera the whole picture is the canvas,
   by default over the body but behind the head; on the wall it is a whiteboard. **Save
-  sketch…** writes a file Excalidraw can open and edit (`GET /api/annotations/sketch`).
-- **Everything else** (`show_annotation`) is HTML on a panel, or on a screen on the wall.
+  for Excalidraw…** writes a file it can open and edit (`GET /api/whiteboard/sketch`).
+- **Everything else** (`write_on_whiteboard`) is HTML on a panel, or on a screen on the wall.
 - Icons: general ones (Lucide), logos (`logo:`), and any folder of SVG files placed in
   `.local/icons/NAME/` as `NAME:`. Microsoft's Azure set works well there; its terms allow
   use in diagrams, so it is not bundled.

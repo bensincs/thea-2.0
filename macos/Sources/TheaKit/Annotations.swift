@@ -1,13 +1,14 @@
 import Foundation
 
-/// Something Thea is showing in the webcam picture. The server has already made it safe and drawn its icons in.
+/// What is on Thea's whiteboard. The server has already made it safe and drawn its icons in.
 public struct Annotation: Decodable, Equatable {
     public let html: String; public let width: String; public let ends: Double?
     /// A hand-drawn sketch, meant for white.
     public let paper: Bool?
     public init(html: String, width: String, ends: Double? = nil, paper: Bool? = nil) { self.html = html; self.width = width; self.ends = ends; self.paper = paper }
 }
-public struct AnnotationsView: Decodable, Equatable { public var on: Bool; public var showing: Annotation?; public init(on: Bool = false, showing: Annotation? = nil) { self.on = on; self.showing = showing } }
+/// `on`: Thea may show it in the camera picture. `live`: it is showing there now, only ever in a meeting.
+public struct WhiteboardView: Decodable, Equatable { public var on: Bool, live: Bool; public var content: Annotation?; public init(on: Bool = false, live: Bool = false, content: Annotation? = nil) { self.on = on; self.live = live; self.content = content } }
 
 #if os(macOS)
 import AppKit
@@ -98,19 +99,65 @@ public enum AnnotationPlace: String, CaseIterable { case camera, wall }
 /// Where something sits between the lens and the people in the picture.
 public enum Depth: String, CaseIterable, Sendable { case front, head, back }
 
-struct AnnotationsCard: View {
+struct WhiteboardCameraCard: View {
     @ObservedObject var model: AppModel
     @ObservedObject var camera: TheaCamera
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { model.annotations.on }, set: { model.setAnnotations($0) })) { VStack(alignment: .leading, spacing: 3) { Text("Annotations").font(.system(size: 14, weight: .semibold)); Text("Lets Thea show things in your picture during a meeting when you ask: lists, diagrams with icons and logos, charts, numbers and countdowns. You can leave this on; it only works in Meeting mode.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(!model.online)
-            if model.annotations.on {
-                FormRow("Where") { Picker("", selection: $camera.annotationPlace) { Text("On the camera").tag(AnnotationPlace.camera); Text("On the wall").tag(AnnotationPlace.wall) }.pickerStyle(.segmented).labelsHidden().frame(width: 300) }
+            Toggle(isOn: Binding(get: { model.whiteboard.on }, set: { model.setWhiteboardOnCamera($0) })) { VStack(alignment: .leading, spacing: 3) { Text("Whiteboard on camera").font(.system(size: 14, weight: .semibold)); Text("Lets Thea show her whiteboard in your picture during a meeting, when you ask. You can leave this on. What was written before a meeting never appears by itself.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(!model.online)
+            if model.whiteboard.on {
+                FormRow("Where") { Picker("", selection: $camera.annotationPlace) { Text("Over the picture").tag(AnnotationPlace.camera); Text("On the wall").tag(AnnotationPlace.wall) }.pickerStyle(.segmented).labelsHidden().frame(width: 300) }
                 if camera.annotationPlace == .camera { EndsRow("Size", $camera.annotationSize, 0.6...1.6, "Small", "Large"); FormRow("Layer") { Picker("", selection: $camera.annotationDepth) { Text("Behind my head").tag(Depth.head); Text("Behind me").tag(Depth.back); Text("In front").tag(Depth.front) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) } } else { WallControls(model: model, camera: camera, thing: .annotation) }
-                HStack { Button("Save sketch…", action: model.saveSketch).help("Opens in Excalidraw"); Button("Show a sample") { camera.sampleAnnotation() }.disabled(!camera.previewing || model.annotations.showing != nil); if model.annotations.showing != nil { Button("Clear", action: model.clearAnnotation) } }
-                Text("Try “draw our Azure setup with icons”, “show an agenda: budget, hiring, launch”, or “take that down”. Sketches use the whole camera picture, or a whiteboard on the wall. Everything clears when the meeting ends.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Try it in the preview") { camera.sample(model.whiteboard.content) }.disabled(!camera.previewing || camera.watched || model.whiteboard.live).help("Only you see this")
             }
         }.font(.system(size: 13)).card()
+    }
+}
+
+/// Thea's whiteboard as it stands, whether or not a meeting is going on.
+struct WhiteboardPage: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var appearance = Appearance.shared
+    @State private var picture: CGImage?
+    @State private var page = AnnotationPage()
+    @State private var wiping = false
+    private var board: WhiteboardView { model.whiteboard }
+    private struct Wanted: Equatable { let content: Annotation?, look: Look }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            surface
+            HStack(spacing: 10) {
+                if model.meeting, model.inCall {
+                    if board.live { Button("Take off camera") { model.present(false) }.buttonStyle(.borderedProminent) }
+                    else { Button("Show in meeting") { if !board.on { model.setWhiteboardOnCamera(true) }; model.present(true) }.buttonStyle(.borderedProminent).disabled(board.content == nil) }
+                }
+                if board.live { StatusPill(text: "On camera now", color: .orange) }
+                Spacer()
+                Button("Save for Excalidraw…", action: model.saveSketch).disabled(board.content?.paper != true).help("Opens in Excalidraw, with every box and arrow still separate")
+                Button("Save picture…") { if let picture { model.savePicture(picture) } }.disabled(picture == nil)
+                Button("Wipe…") { wiping = true }.disabled(board.content == nil)
+            }
+            Text(board.content == nil ? "Ask Thea to draw or write something, by voice or on WhatsApp: “sketch how our app fits together”, “write up a packing list”." : "Ask her to change it: “add a cache in front”, “tick off the first one”, “start again”.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .confirmationDialog("Wipe the whiteboard?", isPresented: $wiping) { Button("Wipe", role: .destructive, action: model.wipeWhiteboard) } message: { Text("This cannot be undone. Save it first if you want to keep it.") }
+        .task(id: Wanted(content: board.content, look: appearance.look)) { await draw() }
+    }
+    private var surface: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5).fill(board.content != nil && board.content?.paper != true ? Color(red: 0.05, green: 0.055, blue: 0.075) : Color(white: 0.985))
+            if let picture { Image(decorative: picture, scale: 1).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 5)).accessibilityLabel("What is on the whiteboard") }
+            else if board.content == nil { Text("Nothing on it yet").font(.system(size: 15)).foregroundStyle(Color(white: 0.6)) }
+        }
+        .aspectRatio(1 / 0.6, contentMode: .fit).padding(9)
+        .background(LinearGradient(colors: [Color(white: 0.86), Color(white: 0.6), Color(white: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+    }
+    private func draw() async {
+        guard let content = board.content else { picture = nil; return }
+        repeat {
+            if let made = await page.draw(content, look: appearance.look, on: .wall), !Task.isCancelled { picture = made }
+            guard let ends = content.ends, ends / 1000 + 1 > Date().timeIntervalSince1970 else { return }
+            try? await Task.sleep(for: .seconds(1 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) + 0.02))
+        } while !Task.isCancelled
     }
 }
 /// The same controls Thea has, for anything on the wall.

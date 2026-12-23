@@ -6,10 +6,10 @@ import { VoiceService, VoiceError, type Transport, type VoicePolicy } from "@the
 import { Jobs, JobError, Dispatcher, type DispatcherConfig } from "@thea/jobs";
 import { Vikunja, signature, webhookProxy, type Board, type BoardConfig } from "@thea/vikunja";
 import { Supervisor,type AutonomyOptions } from "@thea/brain";
-import {type AnnotationPort,Evolution,type EvolutionOptions} from "@thea/tools";
+import {type WhiteboardPort,Evolution,type EvolutionOptions} from "@thea/tools";
 import { Approvals } from "@thea/policy";
 import { Tunnel, type TunnelOptions } from "./tunnel.js";
-import { AnnotationError, Annotations, Icons } from "./annotations.js";
+import { AnnotationError, Icons, Whiteboard } from "./whiteboard.js";
 import { Settings, SettingError, type Appliers, type Live } from "./settings.js";
 import { BackupError, Backups, type Source, type Vault } from "@thea/backup";
 import { Schedules, ScheduleError } from "@thea/schedule";
@@ -40,7 +40,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,annotate?:AnnotationPort)=>BrainPort }) {
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
   if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
@@ -51,7 +51,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     for (const listener of listeners) listener(event);
   };
   const identity = new Identity(store), style = new Style(store);
-  const annotations = new Annotations(store, new Icons(options.iconsDir)); annotations.changed = data => publish({ type: "annotations", data });
+  const whiteboard = new Whiteboard(store, new Icons(options.iconsDir)); whiteboard.changed = data => publish({ type: "whiteboard", data });
   style.changed = data => publish({ type: "style", data });
   const settings = options.live && new Settings(store, options.live.defaults, {
     checkVoice: options.live.checkVoice, models: options.live.models,
@@ -93,7 +93,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(release.state==="live"&&release.goal!=="Operator bootstrap")approvals.request("Verify deployed self-update "+release.id+" at commit "+release.commit+". Read get_self_updates, confirm the live outcome and record the verification with approve_request.");
     }
   })):undefined;
-  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>annotations.view(),show:input=>annotations.show(input),sketch:input=>annotations.sketch(input),describe:()=>annotations.describe(),clear:()=>annotations.clear(),icons:query=>annotations.icons.find(query),allowed:()=>brain?.conversing?.()??true,meeting:()=>voice.inMeeting()});
+  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:(kind,input)=>whiteboard.put(kind,input),present:show=>whiteboard.present(show),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true,meeting:()=>voice.inMeeting()});
   schedules.mayChange=()=>brain?.conversing?.()??true;
   identity.mayLearn=()=>brain?.conversing?.()??true;
   jobs.start();
@@ -104,9 +104,9 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   const supervisor=brain&&options.autonomy?new Supervisor(store,brain,settings?{...options.autonomy,enabled:settings.values().autonomyEnabled,maxRunsPerHour:settings.values().autonomyPerHour}:options.autonomy,health=>publish({type:"autonomy",data:health})):undefined;
   if(supervisor){brain!.onStop=()=>supervisor.pause();for(const job of jobs.list().filter(job=>!["done","cancelled"].includes(job.state)))store.autonomousEvent("job",job.id,job);for(const request of approvals.list())store.autonomousEvent("approval",request.id,request);}
   const voice = new VoiceService(store, options.transport, publish, options.leaseMs,brain,(stage,time)=>options.log?.(stage,String(time)),{...options.voicePolicy,...(settings?{get idleMs(){return settings.values().voiceIdleMinutes*60_000;}}:{}),localTime:()=>identity.localTime(),identity:()=>identity.view(),context:()=>JSON.stringify({jobs:jobs.list().filter(job=>!["done","cancelled"].includes(job.state)).slice(0,6).map(({title,state})=>({title,state})),latestDecision:supervisor?.health().lastSummary})});
-  annotations.meeting=()=>voice.inMeeting();voice.meetingEnded=()=>annotations.clear();
+  whiteboard.meeting=()=>voice.inMeeting();voice.meetingEnded=()=>whiteboard.meetingEnded();
   identity.changed=what=>voice.identityChanged(what);
-  const snapshot = () => ({ style:style.view(),annotations:annotations.view(),releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
+  const snapshot = () => ({ style:style.view(),whiteboard:whiteboard.view(),releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
   const from=options.backups,backups=from?new Backups(store,from.source,account=>from.vault(account,settings?.values().azureSignIn||"default"),from.defaults,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
   const tunnel=options.tunnel?new Tunnel(options.tunnel,event=>options.log?.(event,"tailscale")):undefined;
   let stopping = false;
@@ -219,8 +219,8 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       const release=path.match(new RegExp("^/api/releases/([a-f0-9-]+)/approve$"));
       if(req.method==="POST"&&release){if(!evolution)throw new HttpError(503,"Self-updates are not configured.");const data=await body(req);try{json(res,200,evolution.approve(release[1]!,String(data.commit||""),"Approved the reviewed candidate in the Mac app.","owner"));}catch{throw new HttpError(409,"The update changed, is untested or the supervisor is unavailable.");}return;}
       if(path==="/api/settings"&&(req.method==="GET"||req.method==="POST")){if(!settings)throw new HttpError(503,"Settings are not available on this server.");if(req.method==="POST")await settings.update(await body(req));json(res,200,await settings.view());return;}
-      if(req.method==="GET"&&path==="/api/annotations/sketch"){json(res,200,annotations.file());return;}
-      if(path==="/api/annotations"&&(req.method==="GET"||req.method==="POST")){if(req.method==="POST"){const data=await body(req);if(data.on!==undefined)annotations.turn(data.on);if(data.clear===true)annotations.clear();}json(res,200,annotations.view());return;}
+      if(req.method==="GET"&&path==="/api/whiteboard/sketch"){json(res,200,whiteboard.file());return;}
+      if(path==="/api/whiteboard"&&(req.method==="GET"||req.method==="POST")){if(req.method==="POST"){const data=await body(req);if(data.on!==undefined)whiteboard.turn(data.on);if(data.present!==undefined)whiteboard.present(data.present);if(data.clear===true)whiteboard.clear();}json(res,200,whiteboard.view());return;}
       if(req.method==="GET"&&path==="/api/style"){json(res,200,style.view());return;}
       if(req.method==="POST"&&path==="/api/style"){const data=await body(req);json(res,200,style.update({look:data.look,banner:data.banner}));return;}
       if(path.startsWith("/api/backup")){
@@ -288,7 +288,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     }
     throw new HttpError(404, "Not found.");
   }
-  return { server, store, annotations, settings, identity, schedules, tunnel, voice, jobs, dispatcher, supervisor, whatsapp, evolution, async close() {
+  return { server, store, whiteboard, settings, identity, schedules, tunnel, voice, jobs, dispatcher, supervisor, whatsapp, evolution, async close() {
     stopping = true; schedules.close(); await backups?.nightly.close(); await tunnel?.close(); evolution?.close(); await supervisor?.close(); await dispatcher?.close(); await whatsapp?.close(); await voice.shutdown(); await brain?.shutdown(); await jobs.close();
     if(proxy)await new Promise<void>(yes=>{proxy.close(()=>yes());proxy.closeAllConnections();});
     for (const stream of streams) stream.end();

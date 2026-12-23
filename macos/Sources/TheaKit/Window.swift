@@ -4,12 +4,13 @@ import TheaFigure
 
 public struct MainWindow: View {
     public enum Page: String, CaseIterable, Identifiable {
-        case today = "Today", conversation = "Conversation", memory = "Memory", appearance = "Appearance", whatsapp = "WhatsApp", sound = "Sound", camera = "Camera", server = "Server", mac = "This Mac", updates = "Updates"
+        case today = "Today", whiteboard = "Whiteboard", conversation = "Conversation", memory = "Memory", appearance = "Appearance", whatsapp = "WhatsApp", sound = "Sound", camera = "Camera", server = "Server", mac = "This Mac", updates = "Updates"
         public var id: Self { self }
-        var symbol: String { switch self { case .today: "sun.max"; case .conversation: "bubble.left.and.bubble.right"; case .memory: "brain"; case .appearance: "paintpalette"; case .whatsapp: "message"; case .sound: "waveform"; case .camera: "video"; case .server: "server.rack"; case .mac: "macbook"; case .updates: "sparkles" } }
+        var symbol: String { switch self { case .today: "sun.max"; case .whiteboard: "scribble.variable"; case .conversation: "bubble.left.and.bubble.right"; case .memory: "brain"; case .appearance: "paintpalette"; case .whatsapp: "message"; case .sound: "waveform"; case .camera: "video"; case .server: "server.rack"; case .mac: "macbook"; case .updates: "sparkles" } }
         var detail: String {
             switch self {
             case .today: ""
+            case .whiteboard: "Thea's own board. Private, unless you show it in a meeting."
             case .conversation: "What you have both said, on every device."
             case .memory: "Who you are to her, what she remembers, and who she is."
             case .appearance: "How she looks, everywhere you see her."
@@ -21,7 +22,7 @@ public struct MainWindow: View {
             case .updates: "Changes Thea has made to herself, tested before release."
             }
         }
-        static let groups: [(String?, [Page])] = [(nil, [.today, .conversation, .memory, .appearance]), ("Connected", [.whatsapp, .sound, .camera]), ("Set up", [.server, .mac, .updates])]
+        static let groups: [(String?, [Page])] = [(nil, [.today, .whiteboard, .conversation, .memory, .appearance]), ("Connected", [.whatsapp, .sound, .camera]), ("Set up", [.server, .mac, .updates])]
     }
     @ObservedObject var model: AppModel
     @State private var page: Page
@@ -49,12 +50,13 @@ public struct MainWindow: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .today: TodayPage(model: model)
+        case .whiteboard: WhiteboardPage(model: model)
         case .conversation: ConversationPage(model: model)
         case .memory: MemoryPage(model: model)
         case .appearance: AppearancePage(model: model)
         case .whatsapp: WhatsAppPage(model: model)
         case .sound: DevicesPage(audio: model.audio, model: model)
-        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); SignCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); AnnotationsCard(model: model, camera: model.camera); PlacementCard(camera: model.camera)
+        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); SignCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); WhiteboardCameraCard(model: model, camera: model.camera); PlacementCard(camera: model.camera)
         case .server: ServerPage(model: model)
         case .mac: MacPage()
         case .updates: UpdatesPage(model: model)
@@ -113,6 +115,7 @@ private struct Sidebar: View {
     @ViewBuilder private func mark(_ target: MainWindow.Page) -> some View {
         let waiting = model.needsYou.count + model.approvals.count
         if target == .today, waiting > 0 { Text("\(waiting)").font(.system(size: 11, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1).background(.orange, in: Capsule()).foregroundStyle(.black).accessibilityLabel("\(waiting) need you") }
+        else if target == .whiteboard, model.whiteboard.live { Circle().fill(.orange).frame(width: 7, height: 7).accessibilityLabel("On camera now") }
         else if (target == .server && (!model.online || model.backup?.state == "failing" || model.brain?.state == "error" || model.brain?.state == "setup")) || (target == .whatsapp && model.whatsapp?.enabled == true && !["connected", "connecting"].contains(model.whatsapp?.state ?? "")) { Circle().fill(.orange).frame(width: 7, height: 7).accessibilityLabel("Needs attention") }
     }
 }

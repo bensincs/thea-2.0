@@ -130,13 +130,11 @@ public struct FigureComposer {
         engine.banner = bannerOn && !sign ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption(); placeAnnotation()
     }
 
-    /// Called when the last app stops using Thea Camera, so nothing is still up when the next meeting starts.
-    var unwatched: () -> Void = {}
-    var annotation: Annotation? { didSet { if annotation != oldValue { sampling?.cancel(); drawAnnotation() } } }
+    var annotation: Annotation? { didSet { if annotation != oldValue { sampling?.cancel(); sample_ = nil; drawAnnotation() } } }
     private let page = AnnotationPage()
     private var picture_: CGImage?, drawing: Task<Void, Never>?, sampling: Task<Void, Never>?, sample_: Annotation?
     private func drawAnnotation() {
-        drawing?.cancel(); guard let wanted = annotation ?? sample_ else { picture_ = nil; placeAnnotation(); return }
+        drawing?.cancel(); guard let wanted = annotation ?? (watched ? nil : sample_) else { picture_ = nil; placeAnnotation(); return }
         drawing = Task { [weak self] in
             repeat {
                 guard let self, !Task.isCancelled else { return }
@@ -155,10 +153,14 @@ public struct FigureComposer {
         else if paper { engine.items[.annotation] = nil; engine.panel = AnnotationPage.glass(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0) }
         else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.panel(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0, foot: captionsOn && captionPlace == .bottom ? 140 : 0) }
     }
-    /// Something to place while nothing is showing.
-    func sampleAnnotation() {
-        sample_ = Annotation(html: "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget</li><li>Hiring</li><li>Launch date</li></ul>", width: "medium"); drawAnnotation(); sampling?.cancel()
-        sampling = Task { [weak self] in try? await Task.sleep(for: .seconds(30)); guard let self, !Task.isCancelled else { return }; self.sample_ = nil; self.drawAnnotation() }
+    /// Shows the board in the preview for half a minute, to place it. Never while an app is using the camera.
+    func sample(_ content: Annotation?) {
+        guard previewing, !watched else { return }
+        sample_ = content ?? Annotation(html: "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget</li><li>Hiring</li><li>Launch date</li></ul>", width: "medium"); drawAnnotation(); sampling?.cancel()
+        sampling = Task { [weak self] in
+            for _ in 0..<60 { try? await Task.sleep(for: .milliseconds(500)); guard let self, !Task.isCancelled else { return }; if self.watched || !self.previewing { break } }
+            guard let self, !Task.isCancelled else { return }; self.sample_ = nil; self.drawAnnotation()
+        }
     }
 
     @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
@@ -207,7 +209,7 @@ public struct FigureComposer {
     private func update() {
         let camera = VirtualCamera.find(), viewers = camera?.viewers ?? 0
         if installed != (camera != nil) { installed = camera != nil }
-        if watched != (viewers > 0) { watched = viewers > 0; if !watched, installed { unwatched() } }
+        if watched != (viewers > 0) { watched = viewers > 0 }
         engine.publish(to: watched ? camera : nil); engine.preview = previewing
         guard watched || previewing else { if engine.running { engine.stop() }; if picture != nil { picture = nil }; return }
         guard !engine.running else { return }
@@ -238,7 +240,7 @@ public struct FigureComposer {
         fitting = true; hangNote = nil
         Task {
             let text: String
-            if engine.items[thing] == nil { text = "Show a sample first, so there is something to hang." }
+            if engine.items[thing] == nil { text = "Choose Try it in the preview first, so there is something to hang." }
             else if let found = await engine.fit(placement, keeping: true, item: thing) {
                 if found.foundAngle { placement.horizon = found.placement.horizon }
                 if let wall = found.wall { if thing == .sign { signSpot.x = wall.x; signSpot.y = wall.y } else { annotationSpot.x = wall.x; annotationSpot.y = wall.y }; text = "Hung on the clearest wall." } else { text = "There is no clear wall big enough. Make it smaller, or drag it where you want." }

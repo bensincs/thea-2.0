@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import dagre from "@dagrejs/dagre";
 import { redact } from "@thea/policy";
-import { AnnotationError, type Icons } from "./annotations.js";
+import { AnnotationError, type Icons } from "./whiteboard.js";
 
 // The same engine Excalidraw draws with, so its files and these pictures match.
 const rough = createRequire(import.meta.url)("roughjs/bundled/rough.cjs.js") as { generator(): Generator };

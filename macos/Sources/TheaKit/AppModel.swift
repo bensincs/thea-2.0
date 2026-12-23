@@ -50,24 +50,32 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public private(set) var searching = false
     @Published public private(set) var server: URL
     @Published public private(set) var meeting = false
-    /// Whether Thea may show things in the webcam picture, and what is up now. Shared by every device.
-    @Published public private(set) var annotations = AnnotationsView() { didSet { showAnnotation() } }
-    public func setAnnotations(_ on: Bool) { annotations.on = on; if !on { annotations.showing = nil }; act("/api/annotations", ["on": on]) }
-    public func clearAnnotation() { annotations.showing = nil; act("/api/annotations", ["clear": true]) }
+    /// Thea's whiteboard, the same on every device, and whether a meeting can see it.
+    @Published public private(set) var whiteboard = WhiteboardView() { didSet { showWhiteboard() } }
+    public func setWhiteboardOnCamera(_ on: Bool) { whiteboard.on = on; if !on { whiteboard.live = false }; act("/api/whiteboard", ["on": on]) }
+    public func present(_ show: Bool) { if !show { whiteboard.live = false }; act("/api/whiteboard", ["present": show]) }
+    public func wipeWhiteboard() { act("/api/whiteboard", ["clear": true]) }
     #if os(macOS)
     /// Saves the last sketch as a file Excalidraw can open and edit.
     public func saveSketch() {
         Task {
             do {
-                let data = try await api.data("/api/annotations/sketch"), panel = NSSavePanel(); panel.nameFieldStringValue = "Thea sketch.excalidraw"; panel.canCreateDirectories = true
+                let data = try await api.data("/api/whiteboard/sketch"), panel = NSSavePanel(); panel.nameFieldStringValue = "Thea sketch.excalidraw"; panel.canCreateDirectories = true
                 NSApp.activate(); if panel.runModal() == .OK, let url = panel.url { try data.write(to: url) }
             } catch { actionError = error.localizedDescription }
         }
     }
     #endif
-    private func showAnnotation() {
+    public func savePicture(_ picture: CGImage) {
         #if os(macOS)
-        camera.annotation = annotations.on ? annotations.showing : nil
+        let panel = NSSavePanel(); panel.nameFieldStringValue = "Thea whiteboard.png"; panel.canCreateDirectories = true; NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url { do { try NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:])?.write(to: url) } catch { actionError = error.localizedDescription } }
+        #endif
+    }
+    private func showWhiteboard() {
+        #if os(macOS)
+        // Only what the server says is live, and only on the Mac that is in the meeting.
+        camera.annotation = whiteboard.live && meeting ? whiteboard.content : nil
         #endif
     }
     private var following: AnyCancellable?, watching: AnyCancellable?
@@ -102,7 +110,6 @@ public struct Notice: Equatable { public let title, body: String }
         // Another app picking up Thea's devices means a meeting; it can still be switched it by hand.
         watching = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in guard let self, self.camera.mood != self.moodHere else { return }; self.camera.mood = self.moodHere }
         following = self.audio.$usedByApp.removeDuplicates().sink { [weak self] used in guard let self, self.audio.enabled else { return }; self.setMeeting(used) }
-        camera.unwatched = { [weak self] in if self?.annotations.showing != nil { self?.clearAnnotation() } }
         self.audio.inCall = { [weak self] in self?.voice.session != nil }
         #endif
         self.voice.onState = { [weak self] in self?.state = $0; self?.message = $1; self?.measureSpeech() }
@@ -221,7 +228,7 @@ public struct Notice: Equatable { public let title, body: String }
     }
     func apply(_ snapshot: Snapshot) {
         if let style = snapshot.style { received(style) }
-        if let view = snapshot.annotations, view != annotations { annotations = view }
+        if let view = snapshot.whiteboard, view != whiteboard { whiteboard = view }
         call = snapshot.voice; turns = snapshot.turns; brain = snapshot.brain; approvals = snapshot.approvals ?? []; jobs = snapshot.jobs ?? []; autonomy = snapshot.autonomy
     }
     /// Only what she says aloud in this Mac's own call. The same feed carries WhatsApp and calls on other devices.
@@ -247,7 +254,7 @@ public struct Notice: Equatable { public let title, body: String }
             if status.state == .error || status.state == .off { Task { await voice.stop(status.message) } } else { state = status.state; message = status.message }
         case .reminder(let due): notify(Notice(title: "Thea", body: due.text))
         case .style(let next): received(next)
-        case .annotations(let view): if view != annotations { annotations = view }
+        case .whiteboard(let view): if view != whiteboard { whiteboard = view }
         case .other: break
         }
     }
@@ -269,7 +276,7 @@ public struct Notice: Equatable { public let title, body: String }
         }
     }
 
-    public func setMeeting(_ on: Bool) { guard meeting != on else { return }; meeting = on; voice.setMeeting(on) }
+    public func setMeeting(_ on: Bool) { guard meeting != on else { return }; meeting = on; voice.setMeeting(on); showWhiteboard() }
     public func talk() {
         guard online else { return }
         if elsewhere != nil { onElsewhere(); return }

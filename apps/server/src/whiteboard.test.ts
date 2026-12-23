@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Store } from "@thea/db";
-import { annotation, Annotations, clean, Icons } from "./annotations.js";
+import { annotation, clean, Icons, Whiteboard } from "./whiteboard.js";
 
 test("nothing in an annotation can run or load from elsewhere", () => {
   const nasty = `<!doctype html><html><head><meta http-equiv=refresh content="0;url=//x"><link rel=stylesheet href=//evil.test/a.css><style>@import url(//evil.test/b.css);p{background:url('https://evil.test/c.png');color:red}</style></head><body onload="x()"><script>steal()</script><script src=//evil.test></script><p onclick='a' style="background:url(//evil.test/d)">Hi</p><img src="https://evil.test/e.png" onerror=y()><img src=//evil.test/f><img src="data:image/png;base64,AAAA"><a href="javascript:z()">go</a><svg><use href="#ok"/><image href="http://evil.test/g"/><script>q()</script></svg><iframe src="file:///etc/passwd"></iframe><form action=/x><input></form></body></html>`, safe = clean(nasty);
@@ -19,19 +19,26 @@ test("icons, logos and local sets are drawn in, unknown ones are explained, and 
     for (const bad of [{}, { html: " " }, { html: "<div></div>" }, { html: "<script>x</script>" }, { html: "x".repeat(40_001) }, { html: "x", width: "huge" }]) assert.throws(() => annotation(bad, icons), JSON.stringify(bad).slice(0, 60));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
-test("the switch is remembered, what was showing is not", () => {
-  const store = new Store(":memory:"), icons = new Icons(), first = new Annotations(store, icons); let news = 0; first.changed = () => { news++; };
-  try { assert.throws(() => first.show({ html: "Hi" }), /switched off/); first.turn(true); first.meeting = () => false; assert.throws(() => first.show({ html: "Hi" }), /Meeting mode/); first.meeting = () => true; first.show({ html: "Hi" }); const again = new Annotations(store, icons); assert.deepEqual(again.view(), { on: true }); first.clear(); first.clear(); assert.deepEqual(first.view(), { on: true }); first.show({ html: "Hi" }); first.turn(false); assert.deepEqual(first.view(), { on: false }); assert.equal(news, 5); assert.throws(() => first.turn("yes")); } finally { store.close(); }
+test("the whiteboard works any time and is kept, but reaches the camera only in a meeting and only when asked there", () => {
+  const store = new Store(":memory:"), icons = new Icons(); let meeting = false; const make = () => { const board = new Whiteboard(store, icons); board.meeting = () => meeting; return board; }, board = make();
+  try {
+    board.turn(true); assert.equal(board.put("html", { html: "<p>Private</p>" }).live, false, "written outside a meeting stays private"); assert.throws(() => board.present(true), /Meeting mode/);
+    meeting = true; assert.equal(board.view().live, false, "and does not appear when a meeting starts"); assert.equal(board.present(true).live, true); assert.equal(board.present(false).live, false); assert.ok(board.view().content, "hiding is not erasing");
+    assert.equal(board.put("sketch", { boxes: [{ id: "a", label: "Shared" }] }).live, true, "asked for in the meeting, so shown there"); board.meetingEnded(); meeting = false; assert.equal(board.view().live, false); assert.match(board.describe(), /Shared/); meeting = true; assert.equal(board.view().live, false, "nor in the next one");
+    const again = make(); assert.equal(again.view().on, true); assert.match(again.view().content!.html, /Shared/, "still there after a restart"); assert.ok(again.file());
+    board.turn(false); assert.equal(board.put("html", { html: "Hi" }).live, false); assert.throws(() => board.present(true), /switched off/); assert.throws(() => board.file(), /no sketch/); assert.throws(() => board.put("html", { html: "" })); assert.match(board.describe(), /Hi/, "a mistake leaves the board alone");
+    board.clear(); assert.match(board.describe(), /empty/); assert.equal(make().view().content, undefined); assert.throws(() => board.turn("yes"));
+  } finally { store.close(); }
 });
 test("a sketch is laid out without overlaps, keeps its wobble when changed, and opens in Excalidraw", () => {
-  const store = new Store(":memory:"), board = new Annotations(store, new Icons()); board.turn(true);
+  const store = new Store(":memory:"), board = new Whiteboard(store, new Icons());
   try {
-    const input = { title: "Web <shop>", boxes: [{ id: "user", label: "Customer", shape: "circle" }, { id: "app", label: "Web app", icon: "rocket", group: "net" }, { id: "db", label: "A database with a rather long name", color: "blue", group: "net" }, { id: "ok", label: "Paid?", shape: "diamond" }], groups: [{ id: "net", label: "Network" }], arrows: [{ from: "user", to: "app", label: "buys" }, { from: "app", to: "db", dashed: true }, { from: "app", to: "ok", both: true }] }, made = board.sketch(input);
-    assert.equal(made.paper, true); assert.match(made.html, /Excalifont/); assert.match(made.html, /Web &#60;shop&#62;/); assert.doesNotMatch(made.html, /NaN|undefined|<shop>/); assert.match(board.describe()!, /"id":"db"/);
+    const input = { title: "Web <shop>", boxes: [{ id: "user", label: "Customer", shape: "circle" }, { id: "app", label: "Web app", icon: "rocket", group: "net" }, { id: "db", label: "A database with a rather long name", color: "blue", group: "net" }, { id: "ok", label: "Paid?", shape: "diamond" }], groups: [{ id: "net", label: "Network" }], arrows: [{ from: "user", to: "app", label: "buys" }, { from: "app", to: "db", dashed: true }, { from: "app", to: "ok", both: true }] }, made = board.put("sketch", input).content!;
+    assert.equal(made.paper, true); assert.match(made.html, /Excalifont/); assert.match(made.html, /Web &#60;shop&#62;/); assert.doesNotMatch(made.html, /NaN|undefined|<shop>/); assert.match(board.describe(), /"id":"db"/);
     const file = board.file() as { type: string; elements: { id: string; type: string; x: number; y: number; width: number; height: number; points?: number[][] }[]; files: Record<string, { dataURL: string }> }, box = (id: string) => file.elements.find(e => e.id === id)!; assert.equal(file.type, "excalidraw"); assert.deepEqual(new Set(file.elements.map(e => e.type)), new Set(["text", "rectangle", "ellipse", "diamond", "arrow", "image"])); assert.match(Object.values(file.files)[0]!.dataURL, /^data:image\/svg/);
     const apart = (a: string, b: string) => box(a).x + box(a).width <= box(b).x || box(b).x + box(b).width <= box(a).x || box(a).y + box(a).height <= box(b).y || box(b).y + box(b).height <= box(a).y; for (const [a, b] of [["user", "db"], ["user", "ok"], ["db", "ok"], ["title", "user"], ["title", "group:net"]] as const) assert.ok(apart(a, b), a + " and " + b);
-    const first = made.html.match(/<path d="[^"]+"/)![0]; assert.equal(board.sketch(input).html, made.html, "drawn the same way every time"); assert.ok(first.length > 20); board.clear(); assert.equal(board.describe(), undefined); assert.ok(board.file(), "can still be saved after it is taken down");
-    assert.match(board.sketch({ drawing: [{ type: "rectangle", x: 100, y: 200, width: 300, height: 200, text: "House", fill: true, color: "yellow" }, { type: "line", x: 100, y: 200, points: [[0, 0], [150, -120], [300, 0]] }, { type: "icon", x: 500, y: 100, icon: "sun" }] }).html, /House/);
-    for (const bad of [{}, { boxes: [{ id: "a", label: "A" }], arrows: [{ from: "a", to: "zzz" }] }, { boxes: [{ id: "a", label: "A" }, { id: "a", label: "B" }] }, { boxes: [{ id: "a", label: "A", icon: "no-such-icon-x" }] }, { drawing: [{ type: "video", x: 0, y: 0 }] }, { drawing: [{ type: "line", x: 0, y: 0, points: [[0, 0]] }] }, { boxes: Array.from({ length: 25 }, (_, i) => ({ id: "b" + i, label: "B" })) }]) assert.throws(() => board.sketch(bad), JSON.stringify(bad).slice(0, 70));
+    const first = made.html.match(/<path d="[^"]+"/)![0]; assert.equal(board.put("sketch", input).content!.html, made.html, "drawn the same way every time"); assert.ok(first.length > 20);
+    assert.match(board.put("sketch", { drawing: [{ type: "rectangle", x: 100, y: 200, width: 300, height: 200, text: "House", fill: true, color: "yellow" }, { type: "line", x: 100, y: 200, points: [[0, 0], [150, -120], [300, 0]] }, { type: "icon", x: 500, y: 100, icon: "sun" }] }).content!.html, /House/);
+    for (const bad of [{}, { boxes: [{ id: "a", label: "A" }], arrows: [{ from: "a", to: "zzz" }] }, { boxes: [{ id: "a", label: "A" }, { id: "a", label: "B" }] }, { boxes: [{ id: "a", label: "A", icon: "no-such-icon-x" }] }, { drawing: [{ type: "video", x: 0, y: 0 }] }, { drawing: [{ type: "line", x: 0, y: 0, points: [[0, 0]] }] }, { boxes: Array.from({ length: 25 }, (_, i) => ({ id: "b" + i, label: "B" })) }]) assert.throws(() => board.put("sketch", bad), JSON.stringify(bad).slice(0, 70));
   } finally { store.close(); }
 });
