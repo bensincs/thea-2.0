@@ -45,15 +45,12 @@ export function annotation(input: { html?: unknown; width?: unknown }, icons: Ic
   return { html, width, ...(ends ? { ends } : {}) };
 }
 type Made = { kind: "html" | "sketch"; input: Record<string, unknown>; at: number };
-/** Thea's one whiteboard. It is always there and keeps what is on it. Showing it in the camera picture is separate, so
- *  something private written earlier can never appear in a meeting by itself. */
+/** Thea's one whiteboard. It is always there and keeps what is on it. One switch, like the banner's, shows it in the camera picture. */
 export class Whiteboard {
   changed: (view: WhiteboardView) => void = () => {};
-  /** True while a call is in meeting mode. */
-  meeting: () => boolean = () => false;
-  private on: boolean; private presented = false; private made?: Made; private content?: Annotation; private drawn?: Sketch;
+  private on: boolean; private made?: Made; private content?: Annotation; private drawn?: Sketch;
   constructor(private store: Store, readonly icons: Icons) {
-    const read = (key: string) => store.db.prepare("SELECT value FROM settings WHERE key=?").get(key)?.value; this.on = read("annotations") === "1";
+    const read = (key: string) => store.db.prepare("SELECT value FROM settings WHERE key=?").get(key)?.value; this.on = read("whiteboard.camera") === "1";
     try { const kept = read("whiteboard"); if (kept) this.make(JSON.parse(String(kept)) as Made); } catch { /* A board an older version could not redraw starts empty. */ }
   }
   private write(key: string, value: string) { this.store.db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, value); }
@@ -62,20 +59,12 @@ export class Whiteboard {
     else { const sketch = plan(made.input, this.icons); this.drawn = sketch; this.content = { html: fontFace() + draw(sketch, this.icons), width: sketch.width > 760 ? "large" : "medium", paper: true }; }
     this.made = made;
   }
-  view(): WhiteboardView { return { on: this.on, live: this.on && this.presented && !!this.content && this.meeting(), ...(this.content ? { content: this.content } : {}) }; }
-  turn(on: unknown) { if (typeof on !== "boolean") throw new AnnotationError("Expected on or off."); if (on === this.on) return; this.on = on; if (!on) this.presented = false; this.write("annotations", on ? "1" : "0"); this.changed(this.view()); }
-  /** Puts new content up. What is asked for in a meeting is meant for the meeting. */
+  view(): WhiteboardView { return { on: this.on, ...(this.content ? { content: this.content } : {}) }; }
+  turn(on: unknown) { if (typeof on !== "boolean") throw new AnnotationError("Expected on or off."); if (on === this.on) return; this.on = on; this.write("whiteboard.camera", on ? "1" : "0"); this.changed(this.view()); }
   put(kind: Made["kind"], input: unknown): WhiteboardView {
-    this.make({ kind, input: input as Record<string, unknown>, at: Date.now() }); this.write("whiteboard", JSON.stringify(this.made)); this.presented = this.on && this.meeting(); const view = this.view(); this.changed(view); return view;
+    this.make({ kind, input: input as Record<string, unknown>, at: Date.now() }); this.write("whiteboard", JSON.stringify(this.made)); const view = this.view(); this.changed(view); return view;
   }
-  present(show: unknown): WhiteboardView {
-    if (typeof show !== "boolean") throw new AnnotationError("Expected on or off.");
-    if (show) { if (!this.content) throw new AnnotationError("The whiteboard is empty."); if (!this.meeting()) throw new AnnotationError("The whiteboard only goes on camera during a call in Meeting mode."); if (!this.on) throw new AnnotationError("Showing the whiteboard on camera is switched off in Thea's menu."); }
-    if (this.presented !== show) { this.presented = show; this.changed(this.view()); } return this.view();
-  }
-  /** Off the camera when a meeting is over. What is written stays. */
-  meetingEnded() { if (this.presented) { this.presented = false; this.changed(this.view()); } }
-  clear() { if (!this.content) return; this.content = undefined; this.made = undefined; this.drawn = undefined; this.presented = false; this.store.db.prepare("DELETE FROM settings WHERE key='whiteboard'").run(); this.changed(this.view()); }
+  clear() { if (!this.content) return; this.content = undefined; this.made = undefined; this.drawn = undefined; this.store.db.prepare("DELETE FROM settings WHERE key='whiteboard'").run(); this.changed(this.view()); }
   /** What is up, in the words it was asked for, so it can be changed. */
   describe(): string { return !this.made ? "It is empty." : this.made.kind === "sketch" ? "On it now, made with sketch_on_whiteboard: " + JSON.stringify(this.made.input).slice(0, 8000) : "On it now, made with write_on_whiteboard:\n" + String(this.made.input.html).slice(0, 8000); }
   file(): object { if (!this.drawn) throw new AnnotationError("There is no sketch on the whiteboard to save."); return excalidraw(this.drawn, this.icons); }

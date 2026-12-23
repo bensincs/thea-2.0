@@ -7,8 +7,8 @@ public struct Annotation: Decodable, Equatable {
     public let paper: Bool?
     public init(html: String, width: String, ends: Double? = nil, paper: Bool? = nil) { self.html = html; self.width = width; self.ends = ends; self.paper = paper }
 }
-/// `on`: Thea may show it in the camera picture. `live`: it is showing there now, only ever in a meeting.
-public struct WhiteboardView: Decodable, Equatable { public var on: Bool, live: Bool; public var content: Annotation?; public init(on: Bool = false, live: Bool = false, content: Annotation? = nil) { self.on = on; self.live = live; self.content = content } }
+/// `on`: it is showing in the camera picture.
+public struct WhiteboardView: Decodable, Equatable { public var on: Bool; public var content: Annotation?; public init(on: Bool = false, content: Annotation? = nil) { self.on = on; self.content = content } }
 
 #if os(macOS)
 import AppKit
@@ -99,18 +99,21 @@ public enum AnnotationPlace: String, CaseIterable { case camera, wall }
 /// Where something sits between the lens and the people in the picture.
 public enum Depth: String, CaseIterable, Sendable { case front, head, back }
 
+/// One switch, like the banner's: on is showing.
 struct WhiteboardCameraCard: View {
     @ObservedObject var model: AppModel
     @ObservedObject var camera: TheaCamera
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { model.whiteboard.on }, set: { model.setWhiteboardOnCamera($0) })) { VStack(alignment: .leading, spacing: 3) { Text("Whiteboard on camera").font(.system(size: 14, weight: .semibold)); Text("Lets Thea show her whiteboard in your picture during a meeting, when you ask. You can leave this on. What was written before a meeting never appears by itself.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(!model.online)
-            if model.whiteboard.on {
-                FormRow("Where") { Picker("", selection: $camera.annotationPlace) { Text("Over the picture").tag(AnnotationPlace.camera); Text("On the wall").tag(AnnotationPlace.wall) }.pickerStyle(.segmented).labelsHidden().frame(width: 300) }
-                if camera.annotationPlace == .camera { EndsRow("Size", $camera.annotationSize, 0.6...1.6, "Small", "Large"); FormRow("Layer") { Picker("", selection: $camera.annotationDepth) { Text("Behind my head").tag(Depth.head); Text("Behind me").tag(Depth.back); Text("In front").tag(Depth.front) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) } } else { WallControls(model: model, camera: camera, thing: .annotation) }
-                Button("Try it in the preview") { camera.sample(model.whiteboard.content) }.disabled(!camera.previewing || camera.watched || model.whiteboard.live).help("Only you see this")
+            Toggle(isOn: Binding(get: { model.whiteboard.on }, set: { model.setWhiteboardOnCamera($0) })) { VStack(alignment: .leading, spacing: 3) { Text("Whiteboard").font(.system(size: 14, weight: .semibold)); Text("Thea's whiteboard in the picture, with whatever is on it.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(!model.online)
+            FormRow("Where") { Picker("", selection: $camera.annotationPlace) { Text("Over the picture").tag(AnnotationPlace.camera); Text("On the wall").tag(AnnotationPlace.wall) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
+            if camera.annotationPlace == .camera {
+                EndsRow("Size", $camera.annotationSize, 0.6...1.6, "Small", "Large")
+                FormRow("Layer") { Picker("", selection: $camera.annotationDepth) { Text("Behind my head").tag(Depth.head); Text("Behind me").tag(Depth.back); Text("In front").tag(Depth.front) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
+                if model.whiteboard.on, model.whiteboard.content == nil { Text("The whiteboard is empty, so there is nothing to see yet.").font(.system(size: 12)).foregroundStyle(.secondary) }
             }
         }.font(.system(size: 13)).card()
+        if model.whiteboard.on, camera.annotationPlace == .wall { VStack(alignment: .leading, spacing: 12) { Text("The whiteboard's place in the picture").font(.system(size: 14, weight: .semibold)); WallControls(model: model, camera: camera, thing: .annotation) }.font(.system(size: 13)).card() }
     }
 }
 
@@ -127,11 +130,7 @@ struct WhiteboardPage: View {
         VStack(alignment: .leading, spacing: 14) {
             surface
             HStack(spacing: 10) {
-                if model.meeting, model.inCall {
-                    if board.live { Button("Take off camera") { model.present(false) }.buttonStyle(.borderedProminent) }
-                    else { Button("Show in meeting") { if !board.on { model.setWhiteboardOnCamera(true) }; model.present(true) }.buttonStyle(.borderedProminent).disabled(board.content == nil) }
-                }
-                if board.live { StatusPill(text: "On camera now", color: .orange) }
+                if board.on { StatusPill(text: "On camera", color: .orange) }
                 Spacer()
                 Button("Save for Excalidraw…", action: model.saveSketch).disabled(board.content?.paper != true).help("Opens in Excalidraw, with every box and arrow still separate")
                 Button("Save picture…") { if let picture { model.savePicture(picture) } }.disabled(picture == nil)

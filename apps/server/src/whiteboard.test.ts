@@ -19,15 +19,13 @@ test("icons, logos and local sets are drawn in, unknown ones are explained, and 
     for (const bad of [{}, { html: " " }, { html: "<div></div>" }, { html: "<script>x</script>" }, { html: "x".repeat(40_001) }, { html: "x", width: "huge" }]) assert.throws(() => annotation(bad, icons), JSON.stringify(bad).slice(0, 60));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
-test("the whiteboard works any time and is kept, but reaches the camera only in a meeting and only when asked there", () => {
-  const store = new Store(":memory:"), icons = new Icons(); let meeting = false; const make = () => { const board = new Whiteboard(store, icons); board.meeting = () => meeting; return board; }, board = make();
+test("the whiteboard is kept, and one switch shows it on camera", () => {
+  const store = new Store(":memory:"), icons = new Icons(), board = new Whiteboard(store, icons); let told = 0; board.changed = () => { told++; };
   try {
-    board.turn(true); assert.equal(board.put("html", { html: "<p>Private</p>" }).live, false, "written outside a meeting stays private"); assert.throws(() => board.present(true), /Meeting mode/);
-    meeting = true; assert.equal(board.view().live, false, "and does not appear when a meeting starts"); assert.equal(board.present(true).live, true); assert.equal(board.present(false).live, false); assert.ok(board.view().content, "hiding is not erasing");
-    assert.equal(board.put("sketch", { boxes: [{ id: "a", label: "Shared" }] }).live, true, "asked for in the meeting, so shown there"); board.meetingEnded(); meeting = false; assert.equal(board.view().live, false); assert.match(board.describe(), /Shared/); meeting = true; assert.equal(board.view().live, false, "nor in the next one");
-    const again = make(); assert.equal(again.view().on, true); assert.match(again.view().content!.html, /Shared/, "still there after a restart"); assert.ok(again.file());
-    board.turn(false); assert.equal(board.put("html", { html: "Hi" }).live, false); assert.throws(() => board.present(true), /switched off/); assert.throws(() => board.file(), /no sketch/); assert.throws(() => board.put("html", { html: "" })); assert.match(board.describe(), /Hi/, "a mistake leaves the board alone");
-    board.clear(); assert.match(board.describe(), /empty/); assert.equal(make().view().content, undefined); assert.throws(() => board.turn("yes"));
+    assert.equal(board.view().on, false); assert.equal(board.put("html", { html: "<p>First</p>" }).on, false, "writing does not switch it on"); board.turn(true); board.turn(true); assert.equal(told, 2);
+    assert.equal(board.put("sketch", { boxes: [{ id: "a", label: "Second" }] }).on, true); const again = new Whiteboard(store, icons); assert.equal(again.view().on, true, "the switch and the board survive a restart"); assert.match(again.view().content!.html, /Second/); assert.ok(again.file());
+    board.turn(false); assert.match(board.describe(), /Second/, "off is not erased"); board.put("html", { html: "Hi" }); assert.throws(() => board.file(), /no sketch/); assert.throws(() => board.put("html", { html: "" })); assert.match(board.describe(), /Hi/, "a mistake leaves the board alone");
+    board.turn(true); board.clear(); assert.match(board.describe(), /empty/); assert.equal(board.view().on, true, "wiping leaves the switch alone"); assert.equal(new Whiteboard(store, icons).view().content, undefined); assert.throws(() => board.turn("yes"));
   } finally { store.close(); }
 });
 test("a sketch is laid out without overlaps, keeps its wobble when changed, and opens in Excalidraw", () => {

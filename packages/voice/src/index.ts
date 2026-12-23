@@ -71,7 +71,7 @@ export class VoiceService {
     if (this.active||this.taking) throw new VoiceError("busy", "Another voice session is active or closing.", 409);
     if (this.stopping) throw new VoiceError("stopping", "Thea is stopping.", 503);
     this.store.reserve(id, owner);this.lastCall=Date.now();
-    if(!meeting){this.meetingCalls=[];this.meetingEnded();}
+    if(!meeting){this.meetingCalls=[];}
     const active: Active = {
       id, owner, ...(where.device?{device:where.device}:{}), ...(meeting?{meeting:new MeetingFloor()}:{}), closed: false, heartbeat: Date.now(),opened:Date.now(),captures:0,ready:false,lastActivity:Date.now(),holdUntil:0, userChanged: 0, processed: new Map(), requests: new Set(previous?.moving?previous.requests:[]), settling: Promise.resolve(), tasks: new Set(),
       transcript: new Transcript(this.store, id, turn => {
@@ -235,10 +235,6 @@ export class VoiceService {
       return false;
     }finally{this.lines=this.lines.filter(other=>other!==line);}
   }
-  /** True only while a call is in meeting mode. */
-  inMeeting(){return !!this.active?.meeting&&!this.active.closed;}
-  /** Called when a meeting is over, but not while its call is only refreshing. */
-  meetingEnded:()=>void=()=>{};
   setMeeting(id:string,owner:string,on:boolean){
     const active=this.active;
     if(!active||active.id!==id||active.owner!==owner||active.closed)throw new VoiceError("not_owner","No active session belongs to this connection.",409);
@@ -246,7 +242,6 @@ export class VoiceService {
     active.meeting=on?new MeetingFloor():undefined;
     this.state(this.status.state,active.id);
     this.meetingCalls=on?[id]:[];
-    if(!on)this.meetingEnded();
     void active.pending.then(connection=>{if(!active.closed)connection.send({type:"session.instructions.append",event_id:randomUUID(),delegation_id:null,content:(on?meetingOn:meetingOff)(this.policy.identity?.().name)});}).catch(()=>{});
   }
   /** Lets a call already in progress hear about a new name or personality. */
@@ -325,7 +320,6 @@ export class VoiceService {
     if (!active || active.id !== id) { this.store.cancel(id, owner); return Promise.resolve(); }
     if (active.closing) return active.closing;
     active.closed = true; active.moving = moving;
-    if(active.meeting&&!active.rotationRequested)this.meetingEnded();
     this.announcements.uncertain(active.id);
     active.transcript.close();
     this.store.sessionState(id, "closed");

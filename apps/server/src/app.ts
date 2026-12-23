@@ -93,7 +93,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(release.state==="live"&&release.goal!=="Operator bootstrap")approvals.request("Verify deployed self-update "+release.id+" at commit "+release.commit+". Read get_self_updates, confirm the live outcome and record the verification with approve_request.");
     }
   })):undefined;
-  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:(kind,input)=>whiteboard.put(kind,input),present:show=>whiteboard.present(show),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true,meeting:()=>voice.inMeeting()});
+  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:(kind,input)=>whiteboard.put(kind,input),turn:on=>whiteboard.turn(on),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true});
   schedules.mayChange=()=>brain?.conversing?.()??true;
   identity.mayLearn=()=>brain?.conversing?.()??true;
   jobs.start();
@@ -104,7 +104,6 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   const supervisor=brain&&options.autonomy?new Supervisor(store,brain,settings?{...options.autonomy,enabled:settings.values().autonomyEnabled,maxRunsPerHour:settings.values().autonomyPerHour}:options.autonomy,health=>publish({type:"autonomy",data:health})):undefined;
   if(supervisor){brain!.onStop=()=>supervisor.pause();for(const job of jobs.list().filter(job=>!["done","cancelled"].includes(job.state)))store.autonomousEvent("job",job.id,job);for(const request of approvals.list())store.autonomousEvent("approval",request.id,request);}
   const voice = new VoiceService(store, options.transport, publish, options.leaseMs,brain,(stage,time)=>options.log?.(stage,String(time)),{...options.voicePolicy,...(settings?{get idleMs(){return settings.values().voiceIdleMinutes*60_000;}}:{}),localTime:()=>identity.localTime(),identity:()=>identity.view(),context:()=>JSON.stringify({jobs:jobs.list().filter(job=>!["done","cancelled"].includes(job.state)).slice(0,6).map(({title,state})=>({title,state})),latestDecision:supervisor?.health().lastSummary})});
-  whiteboard.meeting=()=>voice.inMeeting();voice.meetingEnded=()=>whiteboard.meetingEnded();
   identity.changed=what=>voice.identityChanged(what);
   const snapshot = () => ({ style:style.view(),whiteboard:whiteboard.view(),releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
   const from=options.backups,backups=from?new Backups(store,from.source,account=>from.vault(account,settings?.values().azureSignIn||"default"),from.defaults,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
@@ -220,7 +219,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(req.method==="POST"&&release){if(!evolution)throw new HttpError(503,"Self-updates are not configured.");const data=await body(req);try{json(res,200,evolution.approve(release[1]!,String(data.commit||""),"Approved the reviewed candidate in the Mac app.","owner"));}catch{throw new HttpError(409,"The update changed, is untested or the supervisor is unavailable.");}return;}
       if(path==="/api/settings"&&(req.method==="GET"||req.method==="POST")){if(!settings)throw new HttpError(503,"Settings are not available on this server.");if(req.method==="POST")await settings.update(await body(req));json(res,200,await settings.view());return;}
       if(req.method==="GET"&&path==="/api/whiteboard/sketch"){json(res,200,whiteboard.file());return;}
-      if(path==="/api/whiteboard"&&(req.method==="GET"||req.method==="POST")){if(req.method==="POST"){const data=await body(req);if(data.on!==undefined)whiteboard.turn(data.on);if(data.present!==undefined)whiteboard.present(data.present);if(data.clear===true)whiteboard.clear();}json(res,200,whiteboard.view());return;}
+      if(path==="/api/whiteboard"&&(req.method==="GET"||req.method==="POST")){if(req.method==="POST"){const data=await body(req);if(data.on!==undefined)whiteboard.turn(data.on);if(data.clear===true)whiteboard.clear();}json(res,200,whiteboard.view());return;}
       if(req.method==="GET"&&path==="/api/style"){json(res,200,style.view());return;}
       if(req.method==="POST"&&path==="/api/style"){const data=await body(req);json(res,200,style.update({look:data.look,banner:data.banner}));return;}
       if(path.startsWith("/api/backup")){

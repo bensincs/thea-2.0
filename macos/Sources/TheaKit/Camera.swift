@@ -130,11 +130,11 @@ public struct FigureComposer {
         engine.banner = bannerOn && !sign ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption(); placeAnnotation()
     }
 
-    var annotation: Annotation? { didSet { if annotation != oldValue { sampling?.cancel(); sample_ = nil; drawAnnotation() } } }
+    var annotation: Annotation? { didSet { if annotation != oldValue { drawAnnotation() } } }
     private let page = AnnotationPage()
-    private var picture_: CGImage?, drawing: Task<Void, Never>?, sampling: Task<Void, Never>?, sample_: Annotation?
+    private var picture_: CGImage?, drawing: Task<Void, Never>?
     private func drawAnnotation() {
-        drawing?.cancel(); guard let wanted = annotation ?? (watched ? nil : sample_) else { picture_ = nil; placeAnnotation(); return }
+        drawing?.cancel(); guard let wanted = annotation else { picture_ = nil; placeAnnotation(); return }
         drawing = Task { [weak self] in
             repeat {
                 guard let self, !Task.isCancelled else { return }
@@ -148,21 +148,11 @@ public struct FigureComposer {
     }
     private func placeAnnotation() {
         guard let page = picture_ else { engine.panel = nil; engine.items[.annotation] = nil; return }
-        let paper = (annotation ?? sample_)?.paper == true
+        let paper = annotation?.paper == true
         if annotationPlace == .wall { engine.panel = nil; engine.items[.annotation] = WallItem(face: page, kind: paper ? .whiteboard : .screen, spot: annotationSpot.valid, width: (paper ? 0.36 : 0.32) * annotationSize) }
         else if paper { engine.items[.annotation] = nil; engine.panel = AnnotationPage.glass(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0) }
         else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.panel(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0, foot: captionsOn && captionPlace == .bottom ? 140 : 0) }
     }
-    /// Shows the board in the preview for half a minute, to place it. Never while an app is using the camera.
-    func sample(_ content: Annotation?) {
-        guard previewing, !watched else { return }
-        sample_ = content ?? Annotation(html: "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget</li><li>Hiring</li><li>Launch date</li></ul>", width: "medium"); drawAnnotation(); sampling?.cancel()
-        sampling = Task { [weak self] in
-            for _ in 0..<60 { try? await Task.sleep(for: .milliseconds(500)); guard let self, !Task.isCancelled else { return }; if self.watched || !self.previewing { break } }
-            guard let self, !Task.isCancelled else { return }; self.sample_ = nil; self.drawAnnotation()
-        }
-    }
-
     @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
     @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); sample() } }
     private var words: String?, fading: Task<Void, Never>?
@@ -240,7 +230,7 @@ public struct FigureComposer {
         fitting = true; hangNote = nil
         Task {
             let text: String
-            if engine.items[thing] == nil { text = "Choose Try it in the preview first, so there is something to hang." }
+            if engine.items[thing] == nil { text = "Switch it on first, so there is something to hang." }
             else if let found = await engine.fit(placement, keeping: true, item: thing) {
                 if found.foundAngle { placement.horizon = found.placement.horizon }
                 if let wall = found.wall { if thing == .sign { signSpot.x = wall.x; signSpot.y = wall.y } else { annotationSpot.x = wall.x; annotationSpot.y = wall.y }; text = "Hung on the clearest wall." } else { text = "There is no clear wall big enough. Make it smaller, or drag it where you want." }

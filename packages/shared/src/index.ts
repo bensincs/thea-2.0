@@ -37,8 +37,8 @@ export const DEFAULT_STYLE:StyleView={look:{color:"#A082FF",head:0.635},banner:{
 /** What is on Thea's whiteboard. Icons are already drawn in; nothing is loaded from elsewhere. */
 /** `paper` is a hand-drawn sketch on white. */
 export interface Annotation {html:string;width:"small"|"medium"|"large";ends?:number;paper?:boolean}
-/** `on`: she may show it in the camera picture. `live`: it is showing there now, which only ever happens in a meeting. */
-export interface WhiteboardView {on:boolean;live:boolean;content?:Annotation}
+/** `on`: it is showing in the camera picture. */
+export interface WhiteboardView {on:boolean;content?:Annotation}
 export interface Snapshot { style?:StyleView; whiteboard?:WhiteboardView; releaseId?:string; voice: VoiceStatus; turns: Turn[]; brain?: BrainHealth; approvals?: Approval[]; jobs?:Job[];autonomy?:AutonomyHealth }
 export type Update = { type: "voice"; data: VoiceStatus } | { type: "turn"; data: Turn } | { type: "brain"; data: BrainHealth } | { type: "approval"; data: Approval } | { type:"job";data:Job } | {type:"autonomy";data:AutonomyHealth} | {type:"release";data:ReleaseView} | {type:"reminder";data:{id:string;text:string}} | {type:"style";data:StyleView} | {type:"whiteboard";data:WhiteboardView};
 export type ServerEvent = Update & { id: number };

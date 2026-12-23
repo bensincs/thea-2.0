@@ -102,11 +102,10 @@ final class TheaKitTests: XCTestCase {
             if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
         } } } }
     }
-    @MainActor func testTheWhiteboardIsAlwaysVisibleHereButOnCameraOnlyWhenLiveInThisMacsMeeting() {
-        let model = AppModel(defaults: UserDefaults(suiteName: "whiteboard-test")!); model.receive(event("whiteboard", #"{"on":true,"live":false,"content":{"html":"<p>Private</p>","width":"medium"}}"#)); XCTAssertEqual(model.whiteboard.content?.html, "<p>Private</p>"); XCTAssertNil(model.camera.annotation)
-        let live = event("whiteboard", #"{"on":true,"live":true,"content":{"html":"<p>Shared</p>","width":"medium"}}"#); model.receive(live); XCTAssertNil(model.camera.annotation, "another Mac's meeting is not this one's")
-        model.setMeeting(true); XCTAssertEqual(model.camera.annotation?.html, "<p>Shared</p>"); model.setMeeting(false); XCTAssertNil(model.camera.annotation); XCTAssertNotNil(model.whiteboard.content, "it stays on the board")
-        model.camera.sample(nil); XCTAssertNil(model.camera.annotation)
+    @MainActor func testOneSwitchPutsTheWhiteboardInThePicture() {
+        let model = AppModel(defaults: UserDefaults(suiteName: "whiteboard-test")!); model.receive(event("whiteboard", #"{"on":false,"content":{"html":"<p>Plan</p>","width":"medium"}}"#)); XCTAssertEqual(model.whiteboard.content?.html, "<p>Plan</p>"); XCTAssertNil(model.camera.annotation)
+        model.receive(event("whiteboard", #"{"on":true,"content":{"html":"<p>Plan</p>","width":"medium"}}"#)); XCTAssertEqual(model.camera.annotation?.html, "<p>Plan</p>", "on is showing, in a meeting or not")
+        model.receive(event("whiteboard", #"{"on":true}"#)); XCTAssertEqual(model.camera.annotation?.paper, true, "an empty board is still a board"); model.receive(event("whiteboard", #"{"on":false}"#)); XCTAssertNil(model.camera.annotation)
         guard case .turn(let guest) = event("turn", #"{"id":"1","session":"s","speaker":"guest","text":"Hi","time":1,"complete":true}"#) else { return XCTFail() }; XCTAssertEqual(guest.speaker, "guest")
     }
     @MainActor func testAnnotationPagesDrawWithoutScriptsOrLoading() async throws {

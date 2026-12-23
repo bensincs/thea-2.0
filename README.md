@@ -409,11 +409,10 @@ plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE
 
 **Thea's whiteboard** is always there. Ask her to draw or write on it at any time, in any
 channel; it is kept, and the Mac app's **Whiteboard** page shows it. Putting it in the
-camera picture is separate: only during a call in Meeting mode, only with **Whiteboard on
-camera** switched on, and only when it is asked for in that meeting or **Show in meeting**
-is pressed. So nothing written earlier can appear by itself, and it leaves the camera when
-the meeting ends without being erased. It goes over the picture or on the wall, with
-Thea's controls.
+camera picture is one switch on the Camera page, the same as the banner's: on is showing,
+and it stays on until it is switched off there or Thea is asked to take it down. While it
+is on, everyone in a call sees whatever is on it. It goes over the picture or on the wall,
+with Thea's controls.
 
 - **Sketches** (`sketch_on_whiteboard`) are Excalidraw: its drawing engine, font and file format, with
   boxes and arrows laid out automatically. Over the camera the whole picture is the canvas,
