@@ -9,11 +9,11 @@ let phone: { status(state: string, message?: string): void; qr(value: string): v
 let brain = { state: "ready", model: "gpt-6-luna", thinking: "low", login: "verified" }, said: (health: unknown) => void = () => {};
 /** What the brain answers in the recorded calls. */
 const answers: [RegExp, string][] = [
-  [/report|review|jobs?|status/i, "The launch checklist is finished: every link works and the new pricing page is live. The invoice export needs one decision: whether to include refunds."],
-  [/remind/i, "Reminder set: call the printer, today at four in the afternoon."],
-  [/coffee|remember|vegetarian|prefer/i, "Saved to memory: she prefers morning meetings."],
-  [/draw|sketch|whiteboard|diagram/i, "The diagram of the shop is on the whiteboard, and it is showing on camera."],
-  [/price|pricing|plan/i, "The Pro plan is forty pounds a month."],
+  [/refund|leave them out/i, "Done. The worker is leaving refunds out, and it is running again."],
+  [/remind|printer/i, "Reminder set for four this afternoon: call the printer about the labels."],
+  [/remember|prefer|morning meeting/i, "Saved to memory: she prefers morning meetings."],
+  [/draw|sketch|whiteboard|diagram/i, "It is on the whiteboard."],
+  [/job|status|work|doing|launch/i, "The link check is nearly done: 38 of 52 pages, one broken link so far. The invoice export needs a decision: 41 invoices were refunded. Include them, or leave them out?"],
 ];
 // Last night's backup worked, and must be on record before she starts.
 { const before = new Store(join(dir, "film.db")); before.db.prepare("INSERT INTO settings(key,value) VALUES('backup',?)").run(JSON.stringify({ last: Date.now() - 3600_000 })); before.close(); }

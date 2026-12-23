@@ -338,7 +338,7 @@ public struct Notice: Equatable { public let title, body: String }
         }
     }
     /// Lets the probe picture the menu during a call without making one.
-    public func previewCall(_ on: Bool, meeting quiet: Bool = true, as state: VoiceState = .listening) { self.state = on ? state : .off; meeting = on && quiet }
+    public func previewCall(_ on: Bool, meeting quiet: Bool = true, as state: VoiceState = .listening, muted: Bool = false, level: Float = 0) { self.state = on ? state : .off; meeting = on && quiet; self.muted = muted; speech.value = level }
     public func clearError() { if actionError != nil { actionError = nil } }
     /// Returns the recovery key, which nothing else ever sees again.
     public func setUpBackups(_ account: String) async throws -> String {

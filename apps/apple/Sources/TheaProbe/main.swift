@@ -181,6 +181,19 @@ final class FrontWindow: NSWindow {
     func wait(_ what: String, _ seconds: Double, _ done: () -> Bool) async throws { let end = Date().addingTimeInterval(seconds); while !done() { if Date() > end { throw FeedError("Timed out: \(what). State \(model.state) \(model.message ?? "") \(model.connectionError ?? "")") }; try await Task.sleep(for: .milliseconds(100)) } }
     model.start(); try await wait("API connection", 10) { model.online }
     print("connected to API; jobs:", model.jobs.map { "\($0.title)=\($0.state)" })
+    if args[1] == "record" {
+        // A real, paid call. Speaks each NAME.pcm in order and keeps her answers as NAME.answer.pcm and NAME.answer.txt.
+        let quiet = args.contains("meeting"), names = args.dropFirst(4).filter { $0 != "meeting" }; if quiet { model.setMeeting(true) }
+        await voice.connect(); try await wait("session start", 20) { voice.started && voice.connected }; try await Task.sleep(for: .seconds(1.5)); _ = audio.takeHeard()
+        for name in names {
+            let count = model.turns.count, pcm = try Data(contentsOf: URL(fileURLWithPath: dir + "/\(name).pcm")); audio.speak(pcm); try await Task.sleep(for: .seconds(Double(pcm.count) / 96000)); let asked = Date(); _ = audio.takeHeard()
+            // Finished once she has spoken and then been silent for a while, or never spoke at all.
+            var heard = Data(), silence = 0.0, spoke = false
+            while Date().timeIntervalSince(asked) < 22 { try await Task.sleep(for: .milliseconds(250)); let part = audio.takeHeard(); heard.append(part); let loud = part.withUnsafeBytes { $0.bindMemory(to: Int16.self).contains { abs(Int32($0)) > 700 } }; if loud { spoke = true; silence = 0 } else { silence += 0.25 }; if spoke ? silence > 4.5 : silence > 9 { break } }
+            try heard.write(to: URL(fileURLWithPath: dir + "/\(name).answer.pcm")); let said = model.turns.dropFirst(count).filter { $0.speaker == "assistant" }.map(\.text).joined(separator: " "); try said.write(toFile: dir + "/\(name).answer.txt", atomically: true, encoding: .utf8); print(name, "→", said.isEmpty ? "(silent)" : said)
+        }
+        await voice.stop(); return
+    }
     if args[1] == "render" {
         let jobs = model.jobs.count; try await model.use(server: api.base); try await wait("server switch", 10) { model.online && model.jobs.count == jobs }; print("server switch reconnected")
         UserDefaults.standard.removeObject(forKey: "server")

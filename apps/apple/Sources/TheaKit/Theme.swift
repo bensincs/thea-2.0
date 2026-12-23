@@ -72,6 +72,7 @@ struct ThemePicker: View {
 /// A titled group of rows, with lines between them.
 struct Block<Content: View, Accessory: View>: View {
     let title: String?, detail: String?; @ViewBuilder let content: () -> Content, accessory: () -> Accessory
+    @Environment(\.colorScheme) private var scheme
     init(_ title: String? = nil, _ detail: String? = nil, @ViewBuilder content: @escaping () -> Content, @ViewBuilder accessory: @escaping () -> Accessory) { self.title = title; self.detail = detail; self.content = content; self.accessory = accessory }
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -81,7 +82,7 @@ struct Block<Content: View, Accessory: View>: View {
                     Spacer(minLength: 0); accessory()
                 }.padding(.horizontal, 2)
             }
-            _VariadicView.Tree(Lined()) { content() }.font(.system(size: 13)).background(panel, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hair)).shadow(color: .black.opacity(0.04), radius: 3, y: 1)
+            _VariadicView.Tree(Lined()) { content() }.font(.system(size: 13)).background(panel, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hair)).background { if scheme == .light { RoundedRectangle(cornerRadius: 12).fill(panel).shadow(color: .black.opacity(0.05), radius: 3, y: 1) } }
         }.padding(.bottom, 8)
     }
 }

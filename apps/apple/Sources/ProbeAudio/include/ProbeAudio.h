@@ -6,6 +6,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface ProbeAudioDevice : NSObject
 /// Queues 48 kHz mono 16-bit samples as if they had been spoken.
 - (void)speak:(NSData *)pcm;
+/// What Thea has said since the last call, 48 kHz mono 16-bit.
+- (NSData *)takeHeard;
 - (RTCPeerConnectionFactory *)makeFactory;
 @end
 

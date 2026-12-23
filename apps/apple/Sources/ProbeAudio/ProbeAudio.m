@@ -5,10 +5,11 @@
 @implementation ProbeAudioDevice {
     __weak id<RTCAudioDeviceDelegate> _delegate;
     dispatch_queue_t _queue; dispatch_source_t _timer;
-    NSMutableData *_pending; double _time;
+    NSMutableData *_pending, *_heard; double _time;
     BOOL _initialized, _playReady, _playing, _recordReady, _recording;
 }
-- (instancetype)init { if ((self = [super init])) { _queue = dispatch_queue_create("thea.probe.audio", DISPATCH_QUEUE_SERIAL); _pending = [NSMutableData data]; } return self; }
+- (instancetype)init { if ((self = [super init])) { _queue = dispatch_queue_create("thea.probe.audio", DISPATCH_QUEUE_SERIAL); _pending = [NSMutableData data]; _heard = [NSMutableData data]; } return self; }
+- (NSData *)takeHeard { __block NSData *all; dispatch_sync(_queue, ^{ all = [self->_heard copy]; self->_heard.length = 0; }); return all; }
 - (RTCPeerConnectionFactory *)makeFactory {
     return [[RTCPeerConnectionFactory alloc] initWithEncoderFactory:[RTCDefaultVideoEncoderFactory new] decoderFactory:[RTCDefaultVideoDecoderFactory new] audioDevice:self];
 }
@@ -23,7 +24,7 @@
         if (size) { memcpy(samples, _pending.bytes, size); [_pending replaceBytesInRange:NSMakeRange(0, size) withBytes:NULL length:0]; }
         delegate.deliverRecordedData(&flags, &stamp, 1, frames, &list, NULL, nil);
     }
-    if (_playing) delegate.getPlayoutData(&flags, &stamp, 0, frames, &list);
+    if (_playing) { memset(samples, 0, sizeof(samples)); delegate.getPlayoutData(&flags, &stamp, 0, frames, &list); [_heard appendBytes:samples length:sizeof(samples)]; }
 }
 - (void)run {
     if (_timer) return;

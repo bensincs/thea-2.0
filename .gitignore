@@ -16,6 +16,8 @@ apps/apple/Frameworks/
 
 # Film clips and finished videos are made from demos/, not kept
 demos/clips/
+demos/voices/
+demos/room.png
 demos/*.mp4
 demos/*.srt
 demos/*.review/

@@ -5,9 +5,9 @@ import TheaFigure
 import TheaKit
 
 /// The app itself in a window nobody sees, worked by a scripted pointer and filmed onto a 1920 by 1080 stage.
-/// Everything happens at half speed and plays back at full speed, because drawing a window takes longer than a frame.
+/// Everything happens at a third of the speed and plays back at full speed, because drawing a window takes longer than a frame.
 @MainActor final class Stage {
-    static let canvas = CGSize(width: 1920, height: 1080), fps = 30.0, pace = 0.5
+    static let canvas = CGSize(width: 1920, height: 1080), fps = 30.0, pace = 0.3
     let window: FrontWindow, host: NSView, size: CGSize, spot: CGRect, dir: String
     var dark = true
     private var pointer = CGPoint(x: -80, y: -80), pressed = -9.0, camera = (x: 960.0, y: 540.0, zoom: 1.0)
@@ -28,7 +28,12 @@ import TheaKit
     func glide(_ at: Double, _ x: Double, _ y: Double, over length: Double = 0.7) { glides.append((at - length, at, CGPoint(x: x, y: y))) }
     func click(_ at: Double, _ x: Double, _ y: Double) { glide(at, x, y); run(at) { self.pressed = at; self.mouse(.leftMouseDown, x, y) }; run(at + 0.09) { self.mouse(.leftMouseUp, x, y) } }
     func type(_ at: Double, _ text: String, each: Double = 0.055) { for (i, letter) in text.enumerated() { run(at + Double(i) * each) { (self.window.firstResponder as? NSTextView)?.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) } } }
-    func press(_ at: Double, return _: Bool = true) { run(at) { (self.window.firstResponder as? NSTextView)?.insertNewline(nil) } }
+    /// Puts the cursor at the end of the biggest text box.
+    func edit() { func find(_ view: NSView) -> [NSTextView] { (view as? NSTextView).map { [$0] } ?? view.subviews.flatMap(find) }; if let box = find(host).max(by: { $0.frame.height < $1.frame.height }) { window.makeFirstResponder(box); box.moveToEndOfDocument(nil) } }
+    func jump(_ y: Double) { if let view = scroller { view.contentView.scroll(to: NSPoint(x: 0, y: min(max(0, (view.documentView?.frame.height ?? 0) - view.contentView.bounds.height), y))); view.reflectScrolledClipView(view.contentView) } }
+    /// Looks like a click, for buttons that would do something real, such as starting a call.
+    func feign(_ at: Double, _ x: Double, _ y: Double) { glide(at, x, y); run(at) { self.pressed = at } }
+    func enter(_ at: Double) { run(at) { (self.window.firstResponder as? NSTextView)?.insertNewline(nil) } }
     func drag(_ at: Double, from: CGPoint, to: CGPoint, over length: Double = 1.4) {
         glide(at, from.x, from.y); run(at) { self.pressed = at; self.mouse(.leftMouseDown, from.x, from.y) }; glides.append((at + 0.1, at + 0.1 + length, to))
         over(at + 0.1, length) { k in let e = Self.ease(k); self.pressed = at + 0.1 + length * k; self.mouse(.leftMouseDragged, from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e) }; run(at + 0.15 + length) { self.mouse(.leftMouseUp, to.x, to.y) }
@@ -43,20 +48,20 @@ import TheaKit
 
     func shoot(_ name: String, _ seconds: Double, _ script: (Stage) -> Void = { _ in }) async throws {
         moves = []; glides = []; focus = []; pressed = -9; script(self); moves.sort { $0.at < $1.at }; glides.sort { $0.from < $1.from }; focus.sort { $0.at < $1.at }
-        let reel = try Reel(dir + "/\(name).mp4"), total = Int(seconds * Self.fps), began = Date(), origin = pointer; var drawn = 0, camerasFrom = camera
+        let reel = try Reel(dir + "/\(name).mp4"), total = Int(seconds * Self.fps), began = Date(), origin = pointer; var drawn = 0, slow = 0.0, camerasFrom = camera
         var last: CGImage?
         for frame in 0..<total {
             let t = Double(frame) / Self.fps, due = began.addingTimeInterval(t / Self.pace), late = -due.timeIntervalSinceNow
             for i in moves.indices where !moves[i].done && moves[i].at <= t { let k = moves[i].length > 0 ? min(1, (t - moves[i].at) / moves[i].length) : 1; moves[i].run(k); if k >= 1 { moves[i].done = true } }
-            if late < 0 { try await Task.sleep(for: .seconds(-late)) } else { await Task.yield(); if late > 0.09, let last { reel.add(last); continue } }
+            if late < 0 { try await Task.sleep(for: .seconds(-late)) } else { await Task.yield(); if late > 0.05 / Self.pace, let last { reel.add(last); continue } }
             var from = origin; for glide in glides { if t >= glide.to { from = glide.target } else if t > glide.from { let k = Self.ease((t - glide.from) / (glide.to - glide.from)); from = CGPoint(x: from.x + (glide.target.x - from.x) * k, y: from.y + (glide.target.y - from.y) * k); break } else { break } }; pointer = from
             for (i, move) in focus.enumerated() where t >= move.at { if i > 0 || t - move.at < 1 / Self.fps { if t - move.at < 1 / Self.fps { camerasFrom = camera } }; let want = aim(move.rect), k = Self.ease((t - move.at) / move.length); if i == focus.lastIndex(where: { $0.at <= t }) { camera = (camerasFrom.x + (want.x - camerasFrom.x) * k, camerasFrom.y + (want.y - camerasFrom.y) * k, camerasFrom.zoom + (want.zoom - camerasFrom.zoom) * k) } }
-            let picture = draw(t); reel.add(picture); last = picture; drawn += 1
+            let clock = Date(), picture = draw(t); slow += -clock.timeIntervalSinceNow; reel.add(picture); last = picture; drawn += 1
         }
-        try reel.close(); print("\(name): \(total) frames, \(drawn) drawn")
+        try reel.close(); print("\(name): \(total) frames, \(drawn) drawn, \(Int(slow / Double(max(1, drawn)) * 1000)) ms each")
     }
     private func aim(_ rect: CGRect?) -> (x: Double, y: Double, zoom: Double) {
-        guard let rect else { return (960, 540, 1) }; let k = spot.width / size.width, zoom = min(2.6, min(1720 / (rect.width * k), 820 / (rect.height * k)))
+        guard let rect else { return (960, 540, 1) }; let k = spot.width / size.width, zoom = min(2.6, min(1720 / (rect.width * k), 820 / (rect.height * k))); if zoom <= 1 { return (960, 540, 1) }
         return (spot.minX + rect.midX * k, spot.minY + rect.midY * k + 60 / zoom, zoom)
     }
     /// A still of the window with a ruler, for writing scripts.
@@ -77,13 +82,15 @@ import TheaKit
     private var behind: (dark: Bool, picture: CGImage)?
     var overlay: ((CGContext) -> Void)?
     private func draw(_ t: Double) -> CGImage {
-        if behind?.dark != dark { behind = (dark, Self.backdrop(dark)) }
-        let context = Reel.context(), full = CGRect(origin: .zero, size: Self.canvas); context.draw(behind!.picture, in: full); context.interpolationQuality = .high
-        // From here y points down, and the camera decides what part of the stage is seen.
-        context.translateBy(x: 0, y: 1080); context.scaleBy(x: 1, y: -1); context.translateBy(x: 960, y: 540); context.scaleBy(x: camera.zoom, y: camera.zoom); context.translateBy(x: -camera.x, y: -camera.y)
-        overlay?(context)
         let k = spot.width / size.width, shape = CGPath(roundedRect: spot, cornerWidth: 12 * k, cornerHeight: 12 * k, transform: nil)
-        context.saveGState(); context.setShadow(offset: CGSize(width: 0, height: -26 * camera.zoom), blur: 60 * camera.zoom, color: CGColor(gray: 0, alpha: dark ? 0.6 : 0.35)); context.addPath(shape); context.setFillColor(CGColor(gray: dark ? 0.07 : 0.95, alpha: 1)); context.fillPath(); context.restoreGState()
+        // The backdrop and the window's shadow are drawn once: blurring them for every frame is slow.
+        if behind?.dark != dark {
+            let set = Reel.context(); set.draw(Self.backdrop(dark), in: CGRect(origin: .zero, size: Self.canvas)); set.translateBy(x: 0, y: 1080); set.scaleBy(x: 1, y: -1); overlay?(set)
+            set.setShadow(offset: CGSize(width: 0, height: -26), blur: 60, color: CGColor(gray: 0, alpha: dark ? 0.6 : 0.35)); set.addPath(shape); set.setFillColor(CGColor(gray: dark ? 0.07 : 0.95, alpha: 1)); set.fillPath(); behind = (dark, set.makeImage()!)
+        }
+        // Points down from here; the camera decides what part of the stage is seen.
+        let context = Reel.context(); context.translateBy(x: 0, y: 1080); context.scaleBy(x: 1, y: -1); context.translateBy(x: 960, y: 540); context.scaleBy(x: camera.zoom, y: camera.zoom); context.translateBy(x: -camera.x, y: -camera.y)
+        context.interpolationQuality = camera.zoom == 1 ? .none : .low; context.saveGState(); context.translateBy(x: 0, y: 1080); context.scaleBy(x: 1, y: -1); context.draw(behind!.picture, in: CGRect(origin: .zero, size: Self.canvas)); context.restoreGState(); context.interpolationQuality = .none
         let seen = CGRect(x: camera.x - 960 / camera.zoom, y: camera.y - 540 / camera.zoom, width: 1920 / camera.zoom, height: 1080 / camera.zoom).intersection(spot)
         if !seen.isNull {
             let part = CGRect(x: (seen.minX - spot.minX) / k, y: (seen.minY - spot.minY) / k, width: seen.width / k, height: seen.height / k)
@@ -110,7 +117,7 @@ final class Reel {
     }
     static func context() -> CGContext { CGContext(data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 1920 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)! }
     func add(_ picture: CGImage) {
-        if picture.bytesPerRow == 7680, picture.bitmapInfo.contains(.byteOrder32Little), let data = picture.dataProvider?.data as Data? { pipe.fileHandleForWriting.write(data); return }
+        if picture.bytesPerRow == 7680, picture.bitmapInfo.contains(.byteOrder32Little), let data = picture.dataProvider?.data as Data?, data.count == 7680 * 1080 { pipe.fileHandleForWriting.write(data); return }
         let context = Self.context(); context.draw(picture, in: CGRect(x: 0, y: 0, width: 1920, height: 1080)); pipe.fileHandleForWriting.write(Data(bytes: context.data!, count: 7680 * 1080))
     }
     func close() throws { try pipe.fileHandleForWriting.close(); encoder.waitUntilExit(); if encoder.terminationStatus != 0 { throw FeedError("ffmpeg failed for \(path)") } }
@@ -126,6 +133,12 @@ final class Reel {
     func wait(_ what: String, _ done: () -> Bool) async throws { let end = Date().addingTimeInterval(12); while !done() { if Date() > end { throw FeedError("Timed out: \(what)") }; try await Task.sleep(for: .milliseconds(100)) } }
     model.start(); try await wait("connection") { model.online && !model.jobs.isEmpty }; try await wait("details") { model.identity != nil && model.whatsapp != nil }; await model.loadConfig()
     let size = CGSize(width: 1180, height: 720), spot = CGRect(x: 205, y: 26, width: 1510, height: 1510 * 720.0 / 1180)
+    if wanted.contains("marks") {
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        for page in [MainWindow.Page.today, .appearance, .memory, .server] { let stage = Stage(MainWindow(model: model, page: page), size: size, spot: spot, dir: dir); try await Task.sleep(for: .seconds(1)); stage.jump(9999); try await Task.sleep(for: .milliseconds(400)); try stage.still("end-\(page.rawValue)"); stage.close() }
+        for (fine, name) in [(false, "closed"), (true, "open")] { UserDefaults.standard.set(fine, forKey: "camera.fineTuning"); for chosen in TheaCamera.Element.allCases { model.camera.chosen = chosen; let stage = Stage(MainWindow(model: model, page: .camera), size: CGSize(width: 1180, height: 880), spot: spot, dir: dir); try await Task.sleep(for: .seconds(1.2)); if fine { stage.jump(9999); try await Task.sleep(for: .milliseconds(300)) }; try stage.still("cam-\(name)-\(chosen.rawValue)"); stage.close(); if fine { break } } }
+        UserDefaults.standard.set(false, forKey: "camera.fineTuning"); return
+    }
     if wanted.contains("stills") || wanted.contains("pictures") {
         let ruler = wanted.contains("stills")
         if !ruler { model.previewCall(true, meeting: false); try NSBitmapImageRep(cgImage: Figure.image(.still(.happy), width: 480, height: 540, look: .standard)!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/thea.png")) }
@@ -133,4 +146,5 @@ final class Reel {
             for page in MainWindow.Page.allCases { let stage = Stage(MainWindow(model: model, page: page), size: size, spot: spot, dir: dir); try await Task.sleep(for: .milliseconds(page == .camera ? 2500 : 900)); try stage.still("\(dark ? "dark" : "light")-\(page.rawValue)", ruler: ruler); stage.close() } }
         return
     }
+    try await scenes(model: model, dir: dir, wanted: wanted, size: size, spot: spot)
 }
