@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thea — Phase 0 voice probe</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 48rem; margin: 3rem auto; padding: 1rem; }
+  button { font: inherit; margin: .25rem; padding: .75rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<h1>Thea voice probe</h1>
+<p>Local development only. Connecting uses billable Foundry audio. No keys reach this page.</p>
+<button id="connect">Connect microphone</button>
+<button id="mute" disabled>Mute</button>
+<button id="end" disabled>Disconnect</button>
+<p id="state" role="status">Off</p>
+<audio id="audio" autoplay controls aria-label="Thea voice output"></audio>
+<h2>Events and transcript (not saved)</h2>
+<pre id="events" aria-live="polite"></pre>
+<script type="module">
+const connect = document.querySelector("#connect"), mute = document.querySelector("#mute");
+const end = document.querySelector("#end"), state = document.querySelector("#state");
+const log = document.querySelector("#events"), audio = document.querySelector("#audio");
+let current, closing;
+const headers = { "Content-Type": "application/sdp", "X-Thea-Probe": "__NONCE__" };
+function append(text) { log.textContent = (log.textContent + text + "\n").slice(-16000); }
+function stop() {
+  if (closing) return closing;
+  const previous = current; current = undefined;
+  previous?.controller.abort();
+  if (previous?.pc) previous.pc.onconnectionstatechange = null;
+  previous?.channel?.close(); previous?.pc?.close();
+  previous?.mic?.getTracks().forEach(t => t.stop());
+  audio.srcObject = null; mute.disabled = end.disabled = connect.disabled = true;
+  state.textContent = "Disconnecting";
+  closing = (async () => {
+    await fetch("/close", { method: "POST", headers, keepalive: true }).catch(() => {});
+    state.textContent = "Off"; connect.disabled = false; closing = undefined;
+  })();
+  return closing;
+}
+connect.onclick = async () => {
+  if (current || closing) return;
+  const connection = { controller: new AbortController() };
+  current = connection;
+  connect.disabled = true; end.disabled = false; state.textContent = "Connecting";
+  const signal = connection.controller.signal;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (signal.aborted) { stream.getTracks().forEach(t => t.stop()); return; }
+    connection.mic = stream;
+    const pc = connection.pc = new RTCPeerConnection();
+    pc.ontrack = e => {
+      if (current !== connection) return;
+      audio.srcObject = e.streams[0] || new MediaStream([e.track]);
+      audio.play().catch(() => append("Tap the audio control if autoplay is blocked."));
+    };
+    pc.onconnectionstatechange = () => {
+      if (current !== connection) return;
+      state.textContent = pc.connectionState;
+      if (["failed", "closed"].includes(pc.connectionState)) void stop();
+    };
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    const channel = connection.channel = pc.createDataChannel("oai-events");
+    channel.onmessage = e => {
+      if (current !== connection) return;
+      // Display only. The server alone handles delegation.
+      try {
+        const event = JSON.parse(e.data);
+        if (!event.type?.includes("audio.delta")) append(JSON.stringify(event));
+        if (event.type === "session.closed") void stop();
+      } catch { append("Unrecognised event"); }
+    };
+    await pc.setLocalDescription(await pc.createOffer());
+    signal.throwIfAborted();
+    if (pc.iceGatheringState !== "complete") await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("ICE gathering timed out")), 10000);
+      pc.addEventListener("icegatheringstatechange", () => {
+        if (pc?.iceGatheringState === "complete") { clearTimeout(timer); resolve(); }
+      });
+      signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("Disconnected")); }, { once: true });
+    });
+    const res = await fetch("/connect", { method: "POST", headers, body: pc.localDescription.sdp, signal });
+    if (!res.ok) throw new Error(await res.text());
+    await pc.setRemoteDescription({ type: "answer", sdp: await res.text() });
+    if (current !== connection) return;
+    mute.disabled = false; mute.textContent = "Mute"; state.textContent = "Listening";
+  } catch (error) {
+    if (current !== connection) return;
+    await stop(); state.textContent = "Error: " + error.message;
+  }
+};
+mute.onclick = () => {
+  const track = current?.mic?.getAudioTracks()[0]; if (!track) return;
+  track.enabled = !track.enabled; mute.textContent = track.enabled ? "Mute" : "Unmute";
+  state.textContent = track.enabled ? "Listening" : "Muted";
+};
+end.onclick = () => { void stop(); };
+addEventListener("pagehide", () => { void stop(); });
+</script>
+</html>

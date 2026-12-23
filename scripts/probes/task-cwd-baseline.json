@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-12-22T11:53:26.852Z",
+  "passed": true,
+  "taskCwdExplicit": true,
+  "defaultWorktree": false,
+  "workerMayChooseWorktree": true,
+  "nonGitDirectoriesSupported": true,
+  "live": {
+    "passed": true,
+    "directNonGitDirectory": true,
+    "worktreeOptIn": true,
+    "model": "gpt-6.1-sol",
+    "normalInteractivePi": true,
+    "fullBuiltinTools": true,
+    "parallelWorkers": 2,
+    "questionsAnsweredViaUi": true,
+    "theaRestartPreservedWorkers": true,
+    "filesVerified": true,
+    "commitsVerified": true,
+    "finishJobRequired": true,
+    "sourceCheckoutUnchanged": true,
+    "worktreesRetainedUntilFixtureCleanup": true,
+    "rexServerRestartTested": false
+  },
+  "tests": 80,
+  "notes": [
+    "Legacy repo aliases still work for old callers; new create_job calls specify cwd.",
+    "Optional worktree tests explicitly set useWorktree:true.",
+    "A real normal Pi worker wrote and verified a file directly in an unrelated non-git directory.",
+    "No mandatory git operations or checkout snapshots in direct mode."
+  ]
+}

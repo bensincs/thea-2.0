@@ -1,0 +1,279 @@
+import Combine
+import Foundation
+import TheaFigure
+import WebRTC
+
+public struct Notice: Equatable { public let title, body: String }
+
+@MainActor public final class AppModel: ObservableObject {
+    @Published public internal(set) var online = false
+    @Published public internal(set) var turns: [Turn] = []
+    @Published public internal(set) var jobs: [Job] = []
+    @Published public internal(set) var approvals: [Approval] = []
+    @Published public internal(set) var brain: Brain?
+    @Published public internal(set) var autonomy: Autonomy?
+    @Published public internal(set) var releases: Releases?
+    @Published public internal(set) var whatsapp: WhatsAppStatus?
+    @Published public internal(set) var identity: Identity?
+    @Published public internal(set) var reminders: Reminders?
+    @Published public internal(set) var state = VoiceState.off
+    @Published public internal(set) var message: String?
+    @Published public internal(set) var muted = false
+    /// The one call Thea can have, wherever it is.
+    @Published public internal(set) var call: VoiceStatus?
+    /// What to do when someone tries to talk here while the call is elsewhere. It never moves by itself.
+    public var onElsewhere: () -> Void = {}
+    @Published public internal(set) var share = ShareStatus()
+    @Published public internal(set) var cooldown = 0
+    @Published public internal(set) var actionError: String?
+    @Published public internal(set) var connectionError: String?
+    @Published public var pairing = false
+
+    /// Shown as a macOS notification by the app.
+    public var notify: (Notice) -> Void = { _ in }
+    public let api: API
+    public let voice: VoiceClient
+    #if os(macOS)
+    public let audio: DeviceAudio
+    public private(set) lazy var camera = TheaCamera(speech: speech, defaults: defaults)
+    #endif
+    public let speech = SpeechLevel()
+    public let tailnet: Tailnet
+    @Published public private(set) var searching = false
+    @Published public private(set) var server: URL
+    @Published public private(set) var meeting = false
+    private var following: AnyCancellable?, watching: AnyCancellable?
+    private let defaults: UserDefaults
+    private var listening: Task<Void, Never>?
+    private var loop: Task<Void, Never>?
+    private var cooling: Task<Void, Never>?
+    var attentionDelay = Duration.seconds(30)
+
+    #if os(macOS)
+    public init(api: API? = nil, voice: VoiceClient? = nil, audio: DeviceAudio? = nil, defaults: UserDefaults = .standard) {
+        let tailnet = Tailnet(defaults: defaults), api = api ?? API(base: Server.saved(defaults), tailnet: tailnet)
+        self.tailnet = tailnet; self.api = api; self.defaults = defaults; server = api.base
+        self.voice = voice ?? VoiceClient(api: api)
+        self.audio = audio ?? DeviceAudio(defaults: defaults)
+        follow()
+    }
+    #else
+    public init(defaults: UserDefaults = .standard) {
+        tailnet = Tailnet(defaults: defaults); api = API(base: Server.saved(defaults), tailnet: tailnet); self.defaults = defaults; server = api.base
+        voice = VoiceClient(api: api)
+        follow()
+    }
+    #endif
+    private var joining: AnyCancellable?
+    private func follow() {
+        joining = tailnet.$status.removeDuplicates().sink { [weak self] status in Task { @MainActor in self?.joined(status) } }
+        #if os(macOS)
+        self.voice.alternateFactory = { [weak self] in self?.audio.callFactory() }
+        self.voice.sound = { [weak self] in self?.audio.takeSound() }
+        // Another app picking up Thea's devices means a meeting; it can still be switched it by hand.
+        watching = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in guard let self, self.camera.mood != self.moodHere else { return }; self.camera.mood = self.moodHere }
+        following = self.audio.$usedByApp.removeDuplicates().sink { [weak self] used in guard let self, self.audio.enabled else { return }; self.setMeeting(used) }
+        self.audio.inCall = { [weak self] in self?.voice.session != nil }
+        #endif
+        self.voice.onState = { [weak self] in self?.state = $0; self?.message = $1; self?.measureSpeech() }
+        self.voice.onMute = { [weak self] in self?.muted = $0 }
+        self.voice.onShare = { [weak self] in self?.share = $0 }
+        self.voice.onCooldown = { [weak self] in self?.cool($0) }
+    }
+
+    /// The call, when another device has it.
+    public var elsewhere: VoiceStatus? {
+        guard online, voice.session == nil, let call, let session = call.session, !voice.own.contains(session), call.state != .off, call.state != .error else { return nil }
+        return call
+    }
+    public var canMoveHere: Bool { elsewhere != nil && elsewhere?.meeting != true && elsewhere?.state != .connecting && cooldown == 0 && state != .connecting }
+    public func moveHere() { guard canMoveHere else { return }; Task { await voice.connect(moving: true) } }
+    /// One line about the call on the other device.
+    public var elsewhereHint: String {
+        guard let elsewhere else { return "" }
+        if elsewhere.meeting == true { return "She is in a meeting there. End that call before talking here." }
+        if cooldown > 0 { return "You can move the call here in \(cooldown)s." }
+        if state == .error, let message, !message.hasPrefix("Moved") { return message }
+        return elsewhere.muted == true ? "Muted there. The microphone here is not in use." : "The microphone here is not in use."
+    }
+    public var inCall: Bool { ![.off, .error, .connecting].contains(state) }
+    public var needsYou: [Job] { jobs.filter { $0.column == .needsYou } }
+    public var running: [Job] { jobs.filter { $0.column == .running } }
+    public var label: String {
+        if !online { return "Reconnecting" }
+        if let elsewhere { return elsewhere.device == nil ? "Live on another device" : "Live on your \(elsewhere.place)" }
+        if cooldown > 0, voice.session == nil { return "Ready in \(cooldown)s" }
+        if muted { return "Muted" }
+        switch state { case .off: return "Ready"; case .connecting: return "Connecting"; case .listening: return "Listening"; case .working: return "Working"; case .speaking: return "Speaking"; case .error: return "Not connected" }
+    }
+    /// Awake here too while the call is on another device.
+    public var mood: Mood {
+        guard let elsewhere, !cheering else { return moodHere }
+        switch elsewhere.state { case .connecting, .working: return .thinking; case .speaking: return .talking; default: return elsewhere.muted == true ? .asleep : .listening }
+    }
+    /// Asleep means she cannot hear anything here. Her webcam follows this, so she never looks attentive in the wrong room.
+    var moodHere: Mood {
+        if !online || !(inCall || state == .connecting) || muted { return cheering ? .happy : .asleep }
+        if cheering { return .happy }
+        switch state { case .connecting, .working: return .thinking; case .speaking: return .talking; default: return brain?.state == "working" && !meeting ? .thinking : .listening }
+    }
+    @Published private(set) var cheering = false
+    private func cheer() {
+        // Never bounce around on camera in the middle of someone's meeting.
+        guard !meeting else { return }
+        cheering = true; Task { [weak self] in try? await Task.sleep(for: .seconds(2.6)); self?.cheering = false }
+    }
+    public enum Icon: Equatable { case offline, idle, live, muted, attention, elsewhere }
+    public var icon: Icon { !online ? .offline : inCall ? (muted ? .muted : .live) : elsewhere != nil ? .elsewhere : needsYou.isEmpty ? .idle : .attention }
+
+    /// After signing in, moves to the Thea found on that network. Later launches keep whatever address is set.
+    private func joined(_ status: Tailnet.Status) {
+        guard defaults.bool(forKey: Self.looking), status.state == "running", let servers = status.servers, !servers.isEmpty, !searching, voice.session == nil else { return }
+        searching = true
+        Task {
+            // Her machine may still be starting, so keep trying until she answers.
+            while defaults.bool(forKey: Self.looking), tailnet.running, voice.session == nil {
+                if let found = await Server.find(tailnet.status.servers ?? servers, tailnet: tailnet), voice.session == nil, (try? await use(server: found)) != nil { defaults.set(false, forKey: Self.looking); break }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            searching = false
+        }
+    }
+    private static let looking = "tailscale.looking"
+    public func signInToTailscale() { defaults.set(true, forKey: Self.looking); tailnet.start(); joined(tailnet.status) }
+    public func start() {
+        tailnet.resume()
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                do {
+                    let boot = try await self.api.bootstrap()
+                    self.apply(boot.snapshot)
+                    // macOS withholds the stream response until its first byte, up to 15 seconds.
+                    // Bootstrap already proved the connection, and the cursor replays anything missed.
+                    self.online = true; self.connectionError = nil
+                    Task { await self.refresh() }
+                    try await self.api.events(after: boot.cursor) { self.receive($0) }
+                } catch { self.connectionError = error.localizedDescription }
+                self.online = false
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+    /// Checks the new server first, so a typo never drops a working connection.
+    public func use(server url: URL) async throws {
+        try await Server.check(url, tailnet: tailnet)
+        await voice.stop()
+        let old = loop; loop = nil; old?.cancel(); await old?.value
+        api.point(to: url); server = url; defaults.set(url.absoluteString, forKey: Server.key)
+        call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; pairing = false; actionError = nil
+        start()
+    }
+    /// A phone drops connections while it sleeps, so check at once when it wakes.
+    public func reconnect() {
+        tailnet.wake()
+        guard voice.session == nil, let old = loop else { return }
+        loop = nil; old.cancel()
+        Task { await old.value; start() }
+    }
+    /// Follows Thea's voice only during a call.
+    private func measureSpeech() {
+        guard inCall else { listening?.cancel(); listening = nil; speech.value = 0; return }
+        guard listening == nil else { return }
+        listening = Task { [weak self] in
+            while !Task.isCancelled { guard let self else { return }; let level = await self.voice.speechLevel(); if Task.isCancelled { return }; if level != self.speech.value { self.speech.value = level }; try? await Task.sleep(for: .milliseconds(80)) }
+        }
+    }
+    func apply(_ snapshot: Snapshot) {
+        call = snapshot.voice; turns = snapshot.turns; brain = snapshot.brain; approvals = snapshot.approvals ?? []; jobs = snapshot.jobs ?? []; autonomy = snapshot.autonomy
+    }
+    func receive(_ update: ServerUpdate) {
+        switch update {
+        case .turn(let turn):
+            if let index = turns.firstIndex(where: { $0.id == turn.id }) { turns[index] = turn } else { turns = (turns + [turn]).suffix(50) }
+        case .job(let job):
+            let before = jobs.first { $0.id == job.id }
+            if let index = jobs.firstIndex(where: { $0.id == job.id }) { jobs[index] = job } else { jobs.insert(job, at: 0) }
+            considerNotice(before, job)
+        case .brain(let value): brain = value
+        case .autonomy(let value): autonomy = value
+        case .approval(let value): approvals = approvals.filter { $0.id != value.id } + (value.status == "pending" ? [value] : [])
+        case .voice(let status):
+            call = status
+            guard let session = voice.session, status.session == session else { return }
+            if status.reconnect == true { Task { await voice.rotate() }; return }
+            if status.state == .error || status.state == .off { Task { await voice.stop(status.message) } } else { state = status.state; message = status.message }
+        case .reminder(let due): notify(Notice(title: "Thea", body: due.text))
+        case .other: break
+        }
+    }
+    private func considerNotice(_ before: Job?, _ job: Job) {
+        guard before?.state != job.state else { return }
+        if job.state == "done" { cheer(); notify(Notice(title: "Finished: " + job.title, body: job.result ?? job.update)) }
+        guard job.column == .needsYou else { return }
+        // Thea answers most of these herself, so only interrupt if it is still waiting.
+        Task { [weak self, attentionDelay] in
+            try? await Task.sleep(for: attentionDelay)
+            guard let self, let now = self.jobs.first(where: { $0.id == job.id }), now.state == job.state else { return }
+            self.notify(Notice(title: (now.state == "failed" ? "Failed: " : "Needs you: ") + now.title, body: now.openQuestion?.text ?? now.error ?? now.update))
+        }
+    }
+    private func cool(_ seconds: Int) {
+        cooldown = seconds; cooling?.cancel()
+        cooling = Task { [weak self] in
+            while let self, self.cooldown > 0 { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return }; self.cooldown -= 1 }
+        }
+    }
+
+    public func setMeeting(_ on: Bool) { guard meeting != on else { return }; meeting = on; voice.setMeeting(on) }
+    public func talk() {
+        guard online else { return }
+        if elsewhere != nil { onElsewhere(); return }
+        if voice.connected { voice.toggleMute(); return }
+        // A second press while connecting must not cancel and waste the one session per minute.
+        guard voice.session == nil, cooldown == 0 else { return }
+        Task { await voice.connect() }
+    }
+    /// Set by the Action Button, Siri or a shortcut. Waits for the connection, then starts a call.
+    /// If the call is on another device, the screen offers to move it instead.
+    public func talkWhenReady() {
+        waitingToTalk?.cancel()
+        waitingToTalk = Task { [weak self] in
+            for _ in 0..<150 {
+                guard let self, !Task.isCancelled, !self.inCall, self.state != .connecting else { return }
+                if self.online { if self.elsewhere == nil { self.talk() }; return }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+    private var waitingToTalk: Task<Void, Never>?
+    public func hangUp() { Task { await voice.stop() } }
+    public func toggleShare(_ source: ShareSource) { Task { await voice.toggleShare(source) } }
+    #if os(iOS)
+    public func flipCamera() { Task { await voice.flipCamera() } }
+    #endif
+
+    public func act(_ path: String, _ body: [String: Any] = [:]) {
+        actionError = nil
+        Task { do { try await api.post(path, body); await refresh() } catch { actionError = error.localizedDescription } }
+    }
+    public func act(on job: Job, _ action: String, answer: String = "") {
+        var body: [String: Any] = ["revision": job.updated, "answer": answer]
+        if let question = job.question { body["questionId"] = question.id }
+        act("/api/jobs/\(job.id)/\(action)", body)
+    }
+    /// True once the server has saved the change.
+    public func save(_ body: [String: Any], to path: String) async -> Bool {
+        actionError = nil
+        do { try await api.post(path, body); await refresh(); return true } catch { actionError = error.localizedDescription; return false }
+    }
+    /// WhatsApp and self-updates have no event stream.
+    public func refresh() async {
+        guard online else { return }
+        if let value: WhatsAppStatus = try? await api.get("/api/whatsapp" + (pairing ? "?pair=1" : "")) { whatsapp = value }
+        if let value: Reminders = try? await api.get("/api/reminders"), value != reminders { reminders = value }
+        if let value: Identity = try? await api.get("/api/identity"), value != identity { identity = value }
+        if let value: Releases = try? await api.get("/api/releases") { releases = value }
+    }
+}

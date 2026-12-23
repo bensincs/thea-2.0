@@ -1,0 +1,10 @@
+{
+  "name": "@thea/tailnet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "node build.mjs --vet",
+    "test": "node build.mjs --vet"
+  }
+}

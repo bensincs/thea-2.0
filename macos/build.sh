@@ -1,0 +1,55 @@
+#!/bin/bash
+# Builds, tests and signs Thea.app locally. Run on a Mac with Xcode.
+set -euo pipefail
+cd "$(dirname "$0")"
+./tailnet.sh
+mkdir -p build
+Driver/build.sh
+swift test 2>&1 | tail -n 25
+swift build -c release --product Thea
+swift build -c release --product TheaCamera
+bin=$(swift build -c release --show-bin-path)
+app=build/Thea.app
+rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
+cp Info.plist "$app/Contents/"
+rm -rf build/Thea.iconset; mkdir -p build/Thea.iconset
+.build/debug/TheaProbe icon build/Thea.iconset build/standby.png
+iconutil -c icns build/Thea.iconset -o "$app/Contents/Resources/Thea.icns"
+cp -R build/TheaAudio.driver "$app/Contents/Resources/"
+cp "$bin/Thea" "$app/Contents/MacOS/"
+cp -R "$bin/WebRTC.framework" "$app/Contents/Frameworks/"
+camera="$app/Contents/Library/SystemExtensions/dev.bensinclair.thea.camera.systemextension"
+mkdir -p "$camera/Contents/MacOS"
+cp "$bin/TheaCamera" "$camera/Contents/MacOS/"
+mkdir -p "$camera/Contents/Resources"; cp build/standby.png "$camera/Contents/Resources/"
+sed "s/TEAM_ID/${THEA_TEAM_ID:-UNSIGNED}/" Camera/Info.plist > "$camera/Contents/Info.plist"
+
+# With THEA_TEAM_ID set to a paid Apple Developer team that is signed in to Xcode, Xcode creates
+# the certificate and profiles. Without it the app is signed locally and macOS refuses the camera.
+sign=-
+if [ -n "${THEA_TEAM_ID:-}" ]; then
+  work="$PWD/build/signing"; rm -rf "$work"; mkdir -p "$work"
+  for kind in app extension; do sed "s/TEAM_ID/$THEA_TEAM_ID/" "Camera/$kind.entitlements" > "$work/$kind.entitlements"; done
+  cp "$app/Contents/Info.plist" "$work/app.plist"; cp "$camera/Contents/Info.plist" "$work/extension.plist"
+  python3 Signing/project.py "$THEA_TEAM_ID" "$work"
+  for target in TheaCameraSigning TheaSigning; do
+    # Naming this Mac as the destination lets Xcode register it with the team.
+    xcodebuild -project "$work/Signing.xcodeproj" -scheme "$target" -destination "platform=macOS,arch=$(uname -m)" -configuration Debug -derivedDataPath "$work/derived" -allowProvisioningUpdates -allowProvisioningDeviceRegistration SYMROOT="$work/products" OBJROOT="$work/objects" build > "$work/$target.log" 2>&1 || { grep -E "error:" "$work/$target.log" | sort -u; echo "Signing setup failed. See $work/$target.log"; exit 1; }
+  done
+  adopt() { # stub product, real bundle: reuse the profile and entitlements Xcode approved
+    # Only the app needs a profile; the camera's permissions are not restricted ones.
+    [ ! -f "$1/Contents/embedded.provisionprofile" ] || cp "$1/Contents/embedded.provisionprofile" "$2/Contents/"
+    codesign -d --entitlements - --xml "$1" 2>/dev/null > "$2.entitlements"
+    mv "$2.entitlements" "$work/$(basename "$2").entitlements"
+  }
+  adopt "$work/products/Debug/TheaCameraSigning.systemextension" "$camera"
+  adopt "$work/products/Debug/TheaSigning.app" "$app"
+  sign=$(codesign -dvv "$work/products/Debug/TheaSigning.app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)
+  cameraRights=(--entitlements "$work/$(basename "$camera").entitlements"); appRights=(--entitlements "$work/Thea.app.entitlements")
+fi
+codesign --force --sign "$sign" "$app/Contents/Resources/TheaAudio.driver"
+codesign --force --sign "$sign" "$app/Contents/Frameworks/WebRTC.framework"
+codesign --force --sign "$sign" ${cameraRights[@]+"${cameraRights[@]}"} "$camera"
+codesign --force --sign "$sign" ${appRights[@]+"${appRights[@]}"} "$app"
+codesign --verify --deep --strict "$app"
+echo "Built $PWD/$app"

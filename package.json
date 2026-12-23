@@ -1,0 +1,49 @@
+{
+  "name": "thea",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.19.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "capabilities/*",
+    "pi-extensions/*"
+  ],
+  "scripts": {
+    "build": "yarn workspaces foreach -Apt --exclude thea run build && tsc && node dist/scripts/copy-assets.js",
+    "typecheck": "tsc --noEmit && yarn workspaces foreach -Apt --exclude thea run typecheck",
+    "test": "node --test supervisor/*.test.mjs && tsx --test scripts/probes/*.test.ts && yarn workspaces foreach -Apt --exclude thea run test",
+    "dev": "yarn build && yarn workspace @thea/server dev",
+    "start": "node apps/server/dist/index.js",
+    "check": "yarn install --immutable && yarn typecheck && yarn test && yarn build",
+    "probe:brain": "tsx scripts/probes/brain.ts",
+    "setup:board": "tsx --conditions=development scripts/setup-board.ts",
+    "probe:orchestrator": "tsx --conditions=development scripts/probes/orchestrator.ts",
+    "probe:phase3": "tsx --conditions=development scripts/probes/phase3.ts",
+    "probe:phase4": "tsx --conditions=development scripts/probes/phase4.ts",
+    "probe:phase2-brain": "tsx --conditions=development scripts/probes/phase2-brain.ts",
+    "probe:models": "tsx scripts/probes/models.ts",
+    "probe:voice": "tsx scripts/probes/voice.ts",
+    "probe:rex": "tsx scripts/probes/rex.ts",
+    "probe:vikunja": "tsx scripts/probes/vikunja.ts",
+    "probe:voice-browser": "tsx scripts/probes/voice-browser.ts",
+    "probe:vikunja-local": "tsx scripts/probes/vikunja-local.ts"
+  },
+  "dependencies": {
+    "@azure/identity": "4.14.1",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "typebox": "1.3.27",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "recordedAt": "2026-12-22T12:27:53.263Z",
+  "phase": 5,
+  "passed": true,
+  "live": {
+    "passed": true,
+    "realFoundry": true,
+    "heldWhileBrainWorking": true,
+    "announcementSpoken": true,
+    "announcementAcknowledgedOnce": true,
+    "automaticRefresh": true,
+    "samePage": true,
+    "contextSeededFromPriorSession": true,
+    "noNotificationReplay": true,
+    "peerCount": 2,
+    "idleCloseCoveredBy": "unit and real browser/mock-transport checks",
+    "notes": "Delivery ack proves context injection, not human hearing; synthetic microphone audio was used."
+  },
+  "checks": {
+    "immutableInstall": true,
+    "typecheck": true,
+    "unitAndIntegrationTests": 89,
+    "browser": true,
+    "cleanSourceCopy": true
+  },
+  "behavior": {
+    "sqliteQueue": true,
+    "silentRoutineProgress": true,
+    "coalescing": true,
+    "conversationGap": true,
+    "letTheaResolveQuestionsFirst": true,
+    "offlineHold": true,
+    "sessionSeededContext": true,
+    "defaultIdleMs": 120000,
+    "defaultRotateMs": 900000,
+    "automaticSamePageRefresh": true,
+    "preserveMute": true,
+    "manualEndCancelsRefresh": true
+  },
+  "cloudChanges": false,
+  "limitations": [
+    "Delivery acknowledgment is estimated context injection, not proof of human hearing.",
+    "Ambiguous in-flight deliveries are not automatically repeated.",
+    "Refresh can have a short audio gap; no dual-session overlap.",
+    "Idle closure covered in unit and real-browser/mock-transport tests, not a long paid silent wait.",
+    "Synthetic microphone input; real phone testing deferred to Phase 6."
+  ]
+}

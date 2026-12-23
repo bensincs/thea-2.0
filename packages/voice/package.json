@@ -1,0 +1,25 @@
+{
+  "name": "@thea/voice",
+  "dependencies": {
+    "@azure/identity": "4.14.1",
+    "@thea/db": "workspace:*",
+    "@thea/policy": "workspace:*",
+    "@thea/shared": "workspace:*",
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2"
+  },
+  "private": true,
+  "type": "module",
+  "exports": {
+    "types": "./src/index.ts",
+    "development": "./src/index.ts",
+    "default": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --conditions=development --test src/*.test.ts"
+  }
+}

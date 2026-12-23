@@ -1,0 +1,17 @@
+# Linux host-network alternative to the native Vikunja binary.
+# Initialize .local/vikunja using scripts/setup-board.ts first.
+# Do NOT run this and the native server against the same SQLite database.
+services:
+  vikunja:
+    image: vikunja/vikunja:2.9.1
+    user: "${UID:-1000}:${GID:-1000}"
+    network_mode: host
+    restart: unless-stopped
+    command: ["--config", "/data/config.yml", "web"]
+    volumes:
+      - ../.local/vikunja:/data
+    environment:
+      VIKUNJA_SERVICE_INTERFACE: "127.0.0.1:3456"
+      VIKUNJA_SERVICE_ROOTPATH: /data
+      VIKUNJA_DATABASE_PATH: /data/vikunja.db
+      VIKUNJA_FILES_BASEPATH: /data/files

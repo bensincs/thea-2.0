@@ -1,0 +1,35 @@
+{
+  "recordedAt": "2026-12-22T10:04:11.696Z",
+  "phase": 4,
+  "passed": true,
+  "evidence": {
+    "passed": true,
+    "model": "gpt-6.1-sol",
+    "normalInteractivePi": true,
+    "fullBuiltinTools": true,
+    "parallelWorkers": 2,
+    "questionsAnsweredViaUi": true,
+    "theaRestartPreservedWorkers": true,
+    "filesVerified": true,
+    "commitsVerified": true,
+    "finishJobRequired": true,
+    "sourceCheckoutUnchanged": true,
+    "worktreesRetainedUntilFixtureCleanup": true,
+    "rexServerRestartTested": false
+  },
+  "checks": {
+    "immutableInstall": true,
+    "typecheck": true,
+    "unitAndIntegrationTests": 68,
+    "browser": true,
+    "cleanSourceCopy": true
+  },
+  "cloudChanges": false,
+  "limitations": [
+    "Rex-server restart not tested; Thea restart tested with live workers.",
+    "Normal Pi workers have full user permissions; worktrees are not a security sandbox.",
+    "No routine per-command approval gate; risky-action approval remains part of normal agent instructions.",
+    "Native Vikunja tested; Docker Compose alternative not tested.",
+    "Automatic spoken job announcements deferred to Phase 5."
+  ]
+}

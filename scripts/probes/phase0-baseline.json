@@ -1,0 +1,72 @@
+{
+  "recordedAt": "2026-12-22T08:12:44.189Z",
+  "phase": 0,
+  "passed": true,
+  "voice": {
+    "passed": true,
+    "browser": "161.0.8219.4",
+    "credential": "azure-cli",
+    "foundryConfigurationChanged": false,
+    "sessionLimit": "One new session per minute at existing capacity; waited 65 seconds while disconnected before reconnect.",
+    "sessions": [
+      {
+        "attempt": 1,
+        "passed": true,
+        "sentBytes": 19814,
+        "receivedBytes": 5945,
+        "receivedAudioEnergy": 0.00228137325476506,
+        "replyAcknowledged": true,
+        "muted": true,
+        "unmuted": true
+      },
+      {
+        "attempt": 2,
+        "passed": true,
+        "sentBytes": 19865,
+        "receivedBytes": 5945,
+        "receivedAudioEnergy": 0.006220766425065384,
+        "replyAcknowledged": true,
+        "muted": true,
+        "unmuted": true
+      }
+    ],
+    "scope": "Synthetic microphone audio in real headless Chromium; browser offer/answer, Entra backend, sideband, delegation acknowledgment, non-silent returned audio, mute and reconnect on one page. No physical microphone or human listening assessment."
+  },
+  "brain": {
+    "passed": true,
+    "model": "gpt-6-luna",
+    "thinking": "low",
+    "details": "model-baseline.json"
+  },
+  "rex": {
+    "passed": true,
+    "version": "rex 1.1.0-preview.1\ncommit: 02a71f8d80f447056db11c4e078819b9c95f2077\nbuilt: 2026-12-18T21:05:53Z\napi: revision 57 (supports 0 to 57)",
+    "workerModel": "gpt-6.1-sol",
+    "programStates": [
+      "idle",
+      "working"
+    ],
+    "sessionClosed": true,
+    "notes": [
+      "Pass both -s SESSION and -b BLOCK for cross-session CLI operations on this installed version.",
+      "Pi 1.10.0 emits native program status with extensions disabled. The job state machine must still require finish_job.",
+      "Killing a session can make rex wait return an unavailable child exit status; cleanup verified by session inventory, never by assuming exit status means job success."
+    ]
+  },
+  "vikunja": {
+    "passed": true,
+    "version": "v2.9.1",
+    "signedEvents": [
+      "task.created",
+      "task.updated"
+    ],
+    "cleanupCompleted": true,
+    "archiveSha256": "9c937b7dc63fcf2edecd1ca5ef95cfa70655580e98228205e16c17f9f4019186",
+    "scope": "Disposable loopback-only SQLite instance; ten-minute scoped API token; four columns; task creation; both bucket moves read back; real HMAC-signed webhooks; task/webhook/config/database removed; server stopped. Only this fixture allowed non-routable webhook targets."
+  },
+  "productionPrerequisites": [
+    "Managed identity access still needs an explicitly approved Bicep change; no role assignments changed in Phase 0.",
+    "Azure Bicep adoption still needs review of the service-returned armFeatures what-if discrepancy.",
+    "Phase 1 must add production session ownership, persistence, SSE, UI and CI; Phase 0 probes are not a production service."
+  ]
+}

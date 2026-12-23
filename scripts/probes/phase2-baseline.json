@@ -1,0 +1,121 @@
+{
+  "recordedAt": "2026-12-22T09:10:07.408Z",
+  "phase": 2,
+  "passed": true,
+  "model": "gpt-6-luna",
+  "thinking": "low",
+  "checks": {
+    "immutableInstall": true,
+    "typecheck": true,
+    "unitAndIntegrationTests": 50,
+    "browserMockPipeline": true,
+    "cleanSourceCopy": true,
+    "ciWorkflowExecuted": false
+  },
+  "brain": {
+    "passed": true,
+    "model": "gpt-6-luna",
+    "thinking": "low",
+    "repoLookupToday": true,
+    "repoLookupYesterday": true,
+    "approvalPending": true,
+    "mutationOccurred": false,
+    "persistentSessionRestored": true,
+    "realSteering": true,
+    "realStop": true,
+    "stopAfterFirstOutput": true,
+    "tools": [
+      "repo_status",
+      "repo_status",
+      "repo_status",
+      "repo_status",
+      "request_approval"
+    ],
+    "firstOutputMs": [
+      2846.7356919999993,
+      1893.0229049999998,
+      3254.9222469999995,
+      1757.1255030000011,
+      1042.2195350000002
+    ]
+  },
+  "voice": {
+    "passed": true,
+    "sessions": [
+      {
+        "attempt": 1,
+        "connected": true,
+        "received": 22939,
+        "energy": 0.06939647531882877,
+        "sent": 24660,
+        "correctionHandled": true,
+        "approvalPending": true,
+        "piLoginVerified": true,
+        "model": "gpt-6-luna",
+        "transcripts": [
+          {
+            "speaker": "user",
+            "characters": 38,
+            "complete": 1
+          },
+          {
+            "speaker": "assistant",
+            "characters": 36,
+            "complete": 1
+          },
+          {
+            "speaker": "user",
+            "characters": 29,
+            "complete": 1
+          },
+          {
+            "speaker": "assistant",
+            "characters": 38,
+            "complete": 1
+          },
+          {
+            "speaker": "user",
+            "characters": 24,
+            "complete": 1
+          },
+          {
+            "speaker": "assistant",
+            "characters": 26,
+            "complete": 1
+          }
+        ],
+        "sessionClosed": true
+      }
+    ]
+  },
+  "implementation": {
+    "persistentSession": ".local/brain/",
+    "globalExtensions": false,
+    "mcp": false,
+    "activeTools": [
+      "repo_status",
+      "request_approval"
+    ],
+    "mutatingExecutors": false,
+    "approvalBehavior": "Pending review record only; no action executes and dismissal is not approval.",
+    "requestSerialization": "One run; separate questions queue; accepted steering supersedes obsolete spoken results.",
+    "stop": "Abort Pi, discard queued requests and wait for idleness before confirming.",
+    "speechChunkMaxUtf8Bytes": 480,
+    "transcriptQuietMs": 600,
+    "transcriptMaxWaitMs": 3000
+  },
+  "runningService": {
+    "restartedInRex": true,
+    "healthState": "ready",
+    "loginAtStartup": "configured; verified by separate live tests",
+    "sqliteBackupBeforeMigration": true
+  },
+  "cloudChanges": false,
+  "limitations": [
+    "No job board until Phase 3.",
+    "Only fixed-repository git metadata is exposed, not arbitrary shell or file reads.",
+    "No destructive executor exists, even after review; action-specific approval/execution is deferred.",
+    "Synthetic microphone input; physical microphone quality and human listening were not assessed.",
+    "Local development service; production Access JWT validation is still deferred to hardening."
+  ]
+}

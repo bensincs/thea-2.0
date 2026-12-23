@@ -1,0 +1,34 @@
+import { existsSync,appendFileSync,mkdirSync } from "node:fs";
+import { join,resolve } from "node:path";
+import { config, repo } from "./config.js";
+import { createApp } from "./app.js";
+import { Brain, sdkDriver } from "@thea/brain";
+import { foundryTransport } from "@thea/voice";
+
+try {
+  const home=resolve(process.env.THEA_HOME||repo);
+  if (existsSync(join(home, ".env"))) process.loadEnvFile(join(home, ".env"));
+  const settings = config();
+  // Only the helper needs it; Thea's shell and workers must not inherit it.
+  delete process.env.THEA_TAILSCALE_AUTHKEY;
+  const terminal=!settings.trial&&!!process.stdin.isTTY&&!!process.stdout.isTTY&&process.env.THEA_BRAIN_TERMINAL!=="false";
+  if(terminal)mkdirSync(join(home,".local"),{recursive:true,mode:0o700});
+  const log = (event: string, code: string) => {
+    const line=JSON.stringify({ time: new Date().toISOString(), event, code });
+    if(terminal)appendFileSync(join(home,".local/server.log"),line+"\n",{mode:0o600});
+    else console.log(line);
+  };
+  let notice=():string|undefined=>undefined;
+  const app = createApp({ ...settings, dispatcher:settings.board&&settings.workerEnabled&&settings.workerModel?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:foundryTransport(settings.endpoint, settings.deployment, settings.credential), log,
+    brainFactory: settings.trial?undefined:(approvals,changed,jobs,evolution,identity,schedules)=>{const brain:Brain=new Brain(settings.brainModel,settings.brainThinking,
+      ()=>sdkDriver({cwd:settings.brainCwd,sessionDir:settings.brainSessionDir,model:settings.brainModel,thinking:settings.brainThinking,approvals,jobs,mcp:settings.brainMcp,terminal,notice:()=>notice(),evolution,identity,schedules,from:()=>brain.chat(),releaseSkills:join(repo,".pi/skills")}),changed,45_000,()=>JSON.stringify({ownersLocalTime:identity?.localTime()||"unknown",repositories:settings.repos,jobs:jobs?.list().filter(j=>!["done","cancelled"].includes(j.state)).map(({id,title,cwd,useWorktree,state,question,update})=>({id,title,cwd,useWorktree,state,question,update}))||[],boardConfigured:!!jobs,selfUpdates:evolution?.list()}));return brain;},
+  });
+  notice=()=>app.tunnel?.notice();
+  app.server.listen(settings.port, "127.0.0.1", () => log("listening", String(settings.port)));
+  app.server.once("error", () => { log("server_failed", "listen_failed"); void app.close().finally(() => { process.exitCode = 1; }); });
+  const stop = () => { log("stopping", "signal"); void app.close().catch(() => { process.exitCode = 1; }); };
+  process.once("SIGINT", stop); process.once("SIGTERM", stop);
+} catch {
+  console.error(JSON.stringify({ event: "startup_failed", code: "invalid_configuration", message: "Check .env against .env.example." }));
+  process.exitCode = 1;
+}

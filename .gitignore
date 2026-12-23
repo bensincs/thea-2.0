@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.yarn/*
+!.yarn/releases/
+.env
+.env.*
+!.env.example
+.local/
+*.db
+*.db-*
+
+# Swift build output
+macos/.build/
+macos/build/
+macos/Frameworks/

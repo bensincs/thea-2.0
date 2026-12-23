@@ -1,0 +1,64 @@
+{
+  "recordedAt": "2026-12-22T11:39:50.218Z",
+  "passed": true,
+  "authority": "Ben explicitly designated Thea as the boss and delegated operational decisions and task approvals; prior human-only defaults were superseded.",
+  "live": {
+    "passed": true,
+    "model": "gpt-6-luna",
+    "worker": "gpt-6.1-sol",
+    "fullBrainTools": true,
+    "unattendedApproval": true,
+    "unattendedAnswer": true,
+    "workerCommitted": true,
+    "completionWokeThea": true,
+    "theaVerifiedWithBash": true,
+    "theaWroteVerificationReceipt": true,
+    "noHumanResponses": true,
+    "tools": [
+      "get_job",
+      "approve_job",
+      "get_job",
+      "get_job",
+      "list_approvals",
+      "get_job",
+      "answer_job",
+      "get_job",
+      "list_approvals",
+      "get_job",
+      "bash",
+      "write"
+    ],
+    "eventRuns": 5
+  },
+  "checks": {
+    "immutableInstall": true,
+    "typecheck": true,
+    "unitAndIntegrationTests": 80,
+    "browser": true,
+    "cleanSourceCopy": true
+  },
+  "capabilities": {
+    "mainFullPiTools": true,
+    "configuredMcp": true,
+    "approveJobs": true,
+    "approveReviewItems": true,
+    "answerWorkers": true,
+    "durableEventInbox": true,
+    "backgroundDecisionsWithoutVoice": true,
+    "audit": true,
+    "persistentPause": true
+  },
+  "limits": {
+    "eventIntervalMs": 5000,
+    "eventBatchesPerHour": 120,
+    "automaticAttemptsPerJob": 3,
+    "recoveryInvestigationsPerUncertainEvent": 1
+  },
+  "limitations": [
+    "Full OS/user credentials, not a sandbox.",
+    "Configured MCP servers still need valid existing credentials.",
+    "Audit/recovery does not promise exactly-once execution of arbitrary shell or remote side effects.",
+    "Spoken unsolicited announcements remain separate work.",
+    "Rex-server restart and GitHub CI not executed."
+  ]
+}

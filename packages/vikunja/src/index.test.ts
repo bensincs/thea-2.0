@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {createHmac} from "node:crypto";import {signature,marker,taskJobId} from "./index.js";
+test("webhook signatures use exact raw bytes and malformed signatures fail closed",()=>{const raw=Buffer.from('{ "task": 1 }');const sig=createHmac("sha256","s").update(raw).digest("hex");assert.equal(signature(raw,sig,"s"),true);assert.equal(signature(Buffer.from('{"task":1}'),sig,"s"),false);assert.equal(signature(raw,"bad","s"),false);});
+test("task metadata uses an explicit Thea job marker",()=>{const id="00000000-0000-0000-0000-000000000001";assert.equal(taskJobId({id:1,title:"t",description:marker(id)+"\nprompt",project_id:1,done:false}),id);});

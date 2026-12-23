@@ -1,0 +1,15 @@
+{
+  "name": "@thea/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "types": "./src/index.ts",
+    "development": "./src/index.ts",
+    "default": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --conditions=development --test src/*.test.ts"
+  }
+}

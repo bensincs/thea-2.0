@@ -1,0 +1,89 @@
+{
+  "recordedAt": "2026-12-22T08:38:00.496Z",
+  "phase": 1,
+  "passed": true,
+  "scope": "Fixed-reply voice app only; no Pi brain or job board yet.",
+  "checks": {
+    "immutableInstall": true,
+    "typecheck": true,
+    "unitAndIntegrationTests": 37,
+    "workspaceBuilds": true,
+    "realBrowserMockTransport": true,
+    "freshSourceCopyCheck": true,
+    "githubWorkflowAdded": true,
+    "githubWorkflowExecuted": false
+  },
+  "live": {
+    "passed": true,
+    "sessions": [
+      {
+        "attempt": 1,
+        "connected": true,
+        "received": 7394,
+        "energy": 0.007060596836929866,
+        "sent": 20038,
+        "bargeInInjectedWhileOutputActive": true,
+        "transcripts": [
+          {
+            "speaker": "user",
+            "characters": 36,
+            "complete": 1
+          },
+          {
+            "speaker": "assistant",
+            "characters": 64,
+            "complete": 1
+          },
+          {
+            "speaker": "user",
+            "characters": 54,
+            "complete": 1
+          }
+        ],
+        "sessionClosed": true
+      },
+      {
+        "attempt": 2,
+        "connected": true,
+        "received": 4496,
+        "energy": 0.0011369407357751569,
+        "sent": 19434,
+        "bargeInInjectedWhileOutputActive": false,
+        "transcripts": [
+          {
+            "speaker": "user",
+            "characters": 36,
+            "complete": 1
+          },
+          {
+            "speaker": "assistant",
+            "characters": 14,
+            "complete": 1
+          }
+        ],
+        "sessionClosed": true
+      }
+    ],
+    "credential": "azure-cli",
+    "input": "Synthetic spoken questions through a Chromium AudioContext microphone stream.",
+    "interruption": "A second spoken request was injected while returned audio was active and caused another server-handled delegation.",
+    "reconnect": "Same page; disconnected for 65 seconds between sessions to respect existing capacity.",
+    "physicalMicrophoneAndHumanListening": false,
+    "temporaryDatabaseRemoved": true
+  },
+  "packages": {
+    "yarn": "4.19.0",
+    "typescript": "7.1.2",
+    "preact": "11.3.0",
+    "vite": "8.4.4",
+    "playwright": "1.66.1",
+    "sqlite": "Node built-in node:sqlite"
+  },
+  "cloudChanges": false,
+  "limitations": [
+    "Development loopback service; Cloudflare Access token validation and production service deployment are deferred to Phase 7.",
+    "CI workflow added but not yet run on GitHub.",
+    "The voice orb state is inferred from transcript activity, not audio-playback completion.",
+    "Existing VM managed identity still needs an explicitly approved Bicep role assignment for production."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "measuredAt": "2026-12-22T07:52:01.195Z",
+  "selectedBrainModel": "gpt-6-luna",
+  "provider": "github-copilot",
+  "thinking": "low",
+  "sdk": "1.10.0",
+  "node": "26.13.0",
+  "cases": 5,
+  "context": "Fresh embedded session for each question. Normal instructions and skills; discovered extensions off; no active tools during benchmark.",
+  "results": [
+    {
+      "model": "claude-haiku-4.5",
+      "strictJsonPasses": 3,
+      "semanticPassesAfterManualReview": 5,
+      "medianFirstOutputMs": 2024.21,
+      "note": "Two semantically correct responses used code fences, violating the explicit JSON-only contract."
+    },
+    {
+      "model": "mai-code-2-flash",
+      "strictJsonPasses": 5,
+      "semanticPassesAfterManualReview": 5,
+      "medianFirstOutputMs": 2613.46
+    },
+    {
+      "model": "gpt-6-luna",
+      "strictJsonPasses": 5,
+      "semanticPassesAfterManualReview": 5,
+      "medianFirstOutputMs": 845.87
+    }
+  ],
+  "limitations": [
+    "Five synthetic routing/status questions, not a general quality or safety assessment.",
+    "One pass per model; timing includes transient service and network effects.",
+    "An initial run omitted the required response keys. Its scores were invalid for comparing correctness; the prompt contract was fixed without weakening the grader and all models rerun."
+  ],
+  "brainToolProbe": {
+    "model": "gpt-6-luna",
+    "successfulDescribeRuntimeCalls": 1,
+    "firstOutputMs": 2087.29,
+    "totalMs": 3046.03,
+    "loadedExtensions": [
+      "<inline:1>"
+    ],
+    "loadedInstructionSources": [
+      "global AGENTS.md",
+      "project AGENTS.md"
+    ],
+    "skillsDiscovered": 21
+  }
+}
