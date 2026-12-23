@@ -103,11 +103,26 @@ final class FrontWindow: NSWindow { override var isKeyWindow: Bool { true }; ove
         for (i, head) in heads.enumerated() { put(Figure.image(.still(i == 4 ? .happy : .listening), width: 360, height: 406, look: Look(color: colors[(i * 2 + 1) % 9], head: head)), i, 2) }
         try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
     }
-    if args.count >= 3, args[1] == "phone-icon" {
-        // The App Store refuses icons with transparency.
-        let flat = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        flat.draw(Figure.appIcon(1024, full: true)!, in: CGRect(x: 0, y: 0, width: 1024, height: 1024))
-        try NSBitmapImageRep(cgImage: flat.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    if args.count >= 3, args[1] == "phone-icons" {
+        // One set per ready-made colour, each light, dark and tinted. The App Store refuses icons with transparency.
+        func json(_ value: Any, _ path: String) throws { try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]).write(to: URL(fileURLWithPath: path)) }
+        let info = ["author": "xcode", "version": 1] as [String: Any]; try? FileManager.default.removeItem(atPath: args[2]); try FileManager.default.createDirectory(atPath: args[2], withIntermediateDirectories: true); try json(["info": info], args[2] + "/Contents.json")
+        for (i, (name, color)) in Look.colors.enumerated() {
+            let set = args[2] + "/AppIcon" + (i == 0 ? "" : "-" + name) + ".appiconset"; try FileManager.default.createDirectory(atPath: set, withIntermediateDirectories: true); var images: [[String: Any]] = []
+            for style in Figure.IconStyle.allCases {
+                let gray = style == .tinted, flat = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: gray ? CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)! : CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: gray ? CGImageAlphaInfo.none.rawValue : CGImageAlphaInfo.noneSkipLast.rawValue)!
+                flat.draw(Figure.appIcon(1024, full: true, look: Look(color: color), style: style)!, in: CGRect(x: 0, y: 0, width: 1024, height: 1024)); try NSBitmapImageRep(cgImage: flat.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: set + "/\(style.rawValue).png"))
+                var image: [String: Any] = ["filename": style.rawValue + ".png", "idiom": "universal", "platform": "ios", "size": "1024x1024"]; if style != .light { image["appearances"] = [["appearance": "luminosity", "value": style.rawValue]] }; images.append(image)
+            }
+            try json(["images": images, "info": info], set + "/Contents.json")
+        }
+        return
+    }
+    if args.count >= 3, args[1] == "icon-sheet" {
+        // Every icon: Mac dark and light, then iPhone light, dark and tinted.
+        let sheet = CGContext(data: nil, width: 5 * 200, height: Look.colors.count * 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!; sheet.setFillColor(CGColor(gray: 0.55, alpha: 1)); sheet.fill(CGRect(x: 0, y: 0, width: 1000, height: 2000)); sheet.interpolationQuality = .high
+        for (row, (_, color)) in Look.colors.enumerated() { for column in 0..<5 { let phone = column > 1, style: Figure.IconStyle = [.dark, .light, .light, .dark, .tinted][column], at = CGRect(x: column * 200 + 20, y: (Look.colors.count - 1 - row) * 200 + 20, width: 160, height: 160); sheet.saveGState(); if phone { sheet.addPath(CGPath(roundedRect: at, cornerWidth: 36, cornerHeight: 36, transform: nil)); sheet.clip() }; sheet.draw(Figure.appIcon(512, full: phone, look: Look(color: color), style: style)!, in: at); sheet.restoreGState() } }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
     }
     if args.count >= 3, args[1] == "icon" {
         for side in [16, 32, 128, 256, 512] { for scale in [1, 2] { try NSBitmapImageRep(cgImage: Figure.appIcon(side * scale)!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2] + "/icon_\(side)x\(side)\(scale == 2 ? "@2x" : "").png")) } }

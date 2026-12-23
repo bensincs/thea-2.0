@@ -401,6 +401,11 @@ each Mac. `Theme.swift` holds every colour and the parts all pages are built fro
 checks that coloured words stay readable in both, whatever colour Thea is. The iPhone app
 is always dark.
 
+The **app icon** wears her colour. On the Mac it is redrawn whenever her colour or the
+theme changes. iPhones only allow icons built into the app, so it has one for each
+ready-made colour, each light, dark and tinted, and uses the closest; iOS announces every
+change itself. `TheaProbe icon-sheet FILE` draws them all.
+
 The **Camera** page shows the picture others see. Click Thea, the banner, the whiteboard or
 the captions, there or in the list beside it, to edit that one thing; drag to move it. The
 page starts with an empty room and turns the webcam on only for **Show me** or a button

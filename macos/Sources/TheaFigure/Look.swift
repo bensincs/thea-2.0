@@ -12,6 +12,30 @@ public struct Look: Codable, Equatable, Sendable {
     public init(color: String = "#A082FF", head: Double = 0.635) { self.color = color; self.head = head }
     public var valid: Look { Look(color: Self.rgb(color) == nil ? Look.standard.color : color.uppercased(), head: min(Self.heads.upperBound, max(Self.heads.lowerBound, head.isFinite ? head : 0.635))) }
 
+    /// Ready-made colours. iPhones can only show icons built into the app, so these are also the icons.
+    public static let colors = [("Violet", "#A082FF"), ("Blue", "#4C9BFF"), ("Teal", "#2FD3C4"), ("Green", "#4FD36B"), ("Yellow", "#FFC53D"), ("Orange", "#FF7A45"), ("Pink", "#FF5C8A"), ("White", "#E9ECF5"), ("Black", "#23262F")]
+    /// The ready-made colour that looks most like hers.
+    public var nearest: String {
+        func seen(_ hex: String) -> SIMD3<Double> {
+            let c = Self.linear(Self.rgb(hex) ?? .one), l = cbrt(0.4122 * c.x + 0.5363 * c.y + 0.0515 * c.z), m = cbrt(0.2119 * c.x + 0.6807 * c.y + 0.1074 * c.z), s = cbrt(0.0883 * c.x + 0.2817 * c.y + 0.63 * c.z)
+            // Lightness counts for less than colour: dark green is still green.
+            return SIMD3((0.2105 * l + 0.7936 * m - 0.0041 * s) * 0.22, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s)
+        }
+        let hers = seen(valid.color); return Self.colors.min { simd_distance(seen($0.1), hers) < simd_distance(seen($1.1), hers) }!.0
+    }
+    /// Behind her on an app icon, top and bottom.
+    func plate(_ style: Figure.IconStyle) -> [SIMD3<Double>] {
+        let c = Self.rgb(valid.color) ?? .one, light = Self.bright(c)
+        func mix(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ t: Double) -> SIMD3<Double> { a + (b - a) * t }
+        switch style {
+        // A pale Thea needs something darker behind her than white.
+        case .light: return light > 0.7 ? [SIMD3(0.66, 0.7, 0.8), SIMD3(0.8, 0.83, 0.9)] : [mix(.one, c, 0.12), mix(.one, c, 0.34)]
+        // A black one needs something lighter than black.
+        case .dark: return light < 0.05 ? [SIMD3(0.42, 0.44, 0.52), SIMD3(0.25, 0.27, 0.33)] : valid.color == Look.standard.color ? [SIMD3(0.2, 0.18, 0.33), SIMD3(0.07, 0.07, 0.12)] : [mix(SIMD3(0.11, 0.11, 0.15), c, 0.17), mix(SIMD3(0.05, 0.05, 0.08), c, 0.05)]
+        case .tinted: return [SIMD3(repeating: 0.16), SIMD3(repeating: 0.04)]
+        }
+    }
+
     /// Her height never changes, so a bigger head means a smaller body.
     public var body: Double { 85 / (1 + valid.head) }
     public var skull: Double { 85 - body }

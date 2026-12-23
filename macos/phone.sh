@@ -4,11 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ./tailnet.sh
 kind=${1:-simulator}; out="$PWD/build/phone"
-mkdir -p "$out/Assets.xcassets/AppIcon.appiconset"
+mkdir -p "$out"
 swift build --product TheaProbe > /dev/null
-.build/debug/TheaProbe phone-icon "$out/Assets.xcassets/AppIcon.appiconset/icon.png"
-echo '{"info":{"author":"xcode","version":1}}' > "$out/Assets.xcassets/Contents.json"
-echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$out/Assets.xcassets/AppIcon.appiconset/Contents.json"
+.build/debug/TheaProbe phone-icons "$out/Assets.xcassets"
 python3 Signing/phone.py "${THEA_TEAM_ID:-}" "$out"
 build() { xcodebuild -project "$out/Thea.xcodeproj" -scheme TheaPhone -configuration Release -derivedDataPath "$out/derived" "$@" build > "$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log" | sort -u; echo "Build failed. See $out/build.log"; exit 1; }; }
 if [ "$kind" = simulator ]; then

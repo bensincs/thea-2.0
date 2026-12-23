@@ -284,13 +284,13 @@ public struct FigureComposer {
     }
     public func install() { request(.activationRequest(forExtensionWithIdentifier: Self.extensionID, queue: .main)) }
     public func uninstall() { removing = true; request(.deactivationRequest(forExtensionWithIdentifier: Self.extensionID, queue: .main)) }
-    private func request(_ request: OSSystemExtensionRequest) { installing = true; error = nil; request.delegate = self; OSSystemExtensionManager.shared.submitRequest(request) }
+    private func request(_ request: OSSystemExtensionRequest) { installing = true; error = nil; AppIcon.pause(); request.delegate = self; OSSystemExtensionManager.shared.submitRequest(request) }
 }
 extension TheaCamera: OSSystemExtensionRequestDelegate {
     public nonisolated func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties, withExtension replacement: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction { .replace }
     public nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) { Task { @MainActor in self.error = "Allow Thea Camera in System Settings → General → Login Items & Extensions → Camera Extensions." } }
     public nonisolated func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) { Task { @MainActor in
-        self.installing = false; self.error = result == .willCompleteAfterReboot ? "Restart your Mac to finish." : nil
+        self.installing = false; AppIcon.resume(); self.error = result == .willCompleteAfterReboot ? "Restart your Mac to finish." : nil
         self.defaults.set(Self.bundledVersion, forKey: "camera.version")
         for _ in 0..<10 where !self.installed && !self.removing { try? await Task.sleep(for: .milliseconds(500)); self.update() }
         if !self.installed, !self.removing, self.error == nil { self.error = "Thea Camera is installed. Quit and reopen Thea to start using it." }
@@ -299,7 +299,7 @@ extension TheaCamera: OSSystemExtensionRequestDelegate {
     public nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         let code = (error as? OSSystemExtensionError)?.code
         let text = code == .unsupportedParentBundleLocation ? "Move Thea to the Applications folder first." : code == .missingEntitlement ? "macOS refused Thea Camera: it needs an app signed with a paid Apple Developer account." : code == .forbiddenBySystemPolicy ? "This Mac's company policy does not allow Thea Camera." : "Thea Camera could not be changed: \(error.localizedDescription)"
-        Task { @MainActor in self.installing = false; self.error = text }
+        Task { @MainActor in self.installing = false; AppIcon.resume(); self.error = text }
     }
 }
 

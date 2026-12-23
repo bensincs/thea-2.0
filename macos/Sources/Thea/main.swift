@@ -16,7 +16,7 @@ import UserNotifications
     private var watching: AnyCancellable?, floating: FloatingThea?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Theme.apply()
+        Theme.apply(); AppIcon.follow()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.target = self; item.button?.action = #selector(toggle)
         popover.behavior = .transient

@@ -22,9 +22,13 @@ public struct PhoneView: View {
         .sheet(isPresented: $editing) { ZStack { ink.ignoresSafeArea(); ServerPage(model: model) { editing = false } }.foregroundStyle(.white).tint(pale).preferredColorScheme(.dark) }
         .onAppear { if ready { model.start() } else { model.tailnet.resume() }; answer() }
         .onChange(of: request.asked) { answer() }
+        // iOS says so with a message each time, so never during a call, and only once a colour has settled.
+        .task(id: IconWish(look: model.style.look, free: ready && phase == .active && !model.inCall)) { guard ready, phase == .active, !model.inCall else { return }; try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { AppIcon.match(model.style.look) } }
         .onChange(of: phase) { if phase == .active, ready { model.reconnect() }; if phase == .background { model.voice.leaveCamera() } }
     }
 }
+
+private struct IconWish: Equatable { let look: Look, free: Bool }
 
 /// The Action Button, Siri and shortcuts ask for a call here.
 @MainActor public final class TalkRequest: ObservableObject { public static let shared = TalkRequest(); @Published public var asked = false }

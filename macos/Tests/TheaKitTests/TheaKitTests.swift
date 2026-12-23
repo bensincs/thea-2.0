@@ -78,6 +78,12 @@ final class TheaKitTests: XCTestCase {
         XCTAssertEqual(AppModel(defaults: defaults).style.look.color, "#2FD3C4", "known before connecting next time")
         model.restyle { $0.look.color = "#FF5C8A" }; model.receive(news); XCTAssertEqual(model.style.look.color, "#FF5C8A", "an echo must not undo a change being made")
     }
+    func testTheIconWearsTheClosestColour() {
+        for (name, color) in Look.colors { XCTAssertEqual(Look(color: color).nearest, name) }
+        for (color, name) in [("#0B5D1E", "Green"), ("#1746A2", "Blue"), ("#FFFFFF", "White"), ("#000000", "Black"), ("#C2185B", "Pink"), ("#5B2BE0", "Violet"), ("#FFE27A", "Yellow"), ("nonsense", "Violet")] { XCTAssertEqual(Look(color: color).nearest, name, color) }
+        func corner(_ style: Figure.IconStyle) -> Int { let made = Figure.appIcon(64, full: true, look: Look(color: "#2FD3C4"), style: style)!, c = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.draw(made.cropping(to: CGRect(x: 2, y: 2, width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1)); let p = c.data!.assumingMemoryBound(to: UInt8.self); return Int(p[0]) + Int(p[1]) + Int(p[2]) }
+        XCTAssertGreaterThan(corner(.light), 560); XCTAssertLessThan(corner(.dark), 200)
+    }
     func testLookKeepsHerHeightAndHerOriginalColour() {
         for head in [0.4, 0.635, 1.2] { let look = Look(head: head); XCTAssertEqual(look.body + look.skull, 85, accuracy: 0.001); XCTAssertEqual(look.skull / look.body, head, accuracy: 0.001) }
         XCTAssertEqual(Look().body, 52, accuracy: 0.05); XCTAssertEqual(Look(color: "nonsense", head: 9).valid, Look(head: 1.2)); XCTAssertEqual(Look.hex(Look.rgb("#2FD3C4")!), "#2FD3C4")

@@ -172,12 +172,14 @@ public enum Figure {
         return context.makeImage()
     }
     /// iOS cuts its own corners, so `full` fills the square.
-    public static func appIcon(_ side: Int, full: Bool = false) -> CGImage? {
-        let s = CGFloat(side), plate = full ? CGRect(x: 0, y: 0, width: s, height: s) : CGRect(x: s * 0.1, y: s * 0.1, width: s * 0.8, height: s * 0.8)
+    public enum IconStyle: String, CaseIterable { case light, dark, tinted }
+    /// Her on a plate in her own colour; the phone adds its own for `tinted`. `full` is for iPhones, which round the corners themselves.
+    public static func appIcon(_ side: Int, full: Bool = false, look: Look = .standard, style: IconStyle = .dark) -> CGImage? {
+        let s = CGFloat(side), plate = full ? CGRect(x: 0, y: 0, width: s, height: s) : CGRect(x: s * 0.1, y: s * 0.1, width: s * 0.8, height: s * 0.8), shades = look.plate(style)
         return image(.still(.listening), width: side, height: side, background: { context in
             context.saveGState(); context.addPath(CGPath(roundedRect: plate, cornerWidth: full ? 0 : s * 0.18, cornerHeight: full ? 0 : s * 0.18, transform: nil)); context.clip()
-            if let gradient = CGGradient(colorsSpace: space, colors: [CGColor(srgbRed: 0.2, green: 0.18, blue: 0.33, alpha: 1), CGColor(srgbRed: 0.07, green: 0.07, blue: 0.12, alpha: 1)] as CFArray, locations: [0, 1]) { context.drawLinearGradient(gradient, start: plate.origin, end: CGPoint(x: plate.minX, y: plate.maxY), options: []) }
+            if let gradient = CGGradient(colorsSpace: space, colors: shades.map { CGColor(srgbRed: $0.x, green: $0.y, blue: $0.z, alpha: 1) } as CFArray, locations: [0, 1]) { context.drawLinearGradient(gradient, start: plate.origin, end: CGPoint(x: plate.minX, y: plate.maxY), options: []) }
             context.restoreGState()
-        }, rect: plate.insetBy(dx: s * (full ? 0.1 : 0.01), dy: s * (full ? 0.1 : 0.01)), shadow: false, look: .standard)
+        }, rect: plate.insetBy(dx: s * (full ? -0.07 : -0.06), dy: s * (full ? -0.07 : -0.06)), shadow: false, look: Look(color: style == .tinted ? "#E9ECF5" : look.color))
     }
 }

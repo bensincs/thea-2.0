@@ -80,7 +80,6 @@ struct AppearancePage: View {
     @ObservedObject var model: AppModel
     @State private var mood = Mood.listening
     private var look: Look { model.style.look }
-    private static let colors = ["#A082FF", "#4C9BFF", "#2FD3C4", "#4FD36B", "#FFC53D", "#FF7A45", "#FF5C8A", "#E9ECF5", "#23262F"]
     @AppStorage("animate") private var animate = true
     @AppStorage(FloatingThea.shownKey) private var floating = false
     @AppStorage(FloatingThea.sizeKey) private var size = FloatingThea.defaultSize
@@ -90,7 +89,7 @@ struct AppearancePage: View {
                 TheaView(mood: mood, speech: model.speech).frame(width: 196, height: 220)
                 Picker("", selection: $mood) { Text("Listening").tag(Mood.listening); Text("Thinking").tag(Mood.thinking); Text("Happy").tag(Mood.happy); Text("Asleep").tag(Mood.asleep) }.pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Preview mood")
             }.frame(maxWidth: .infinity).padding(.vertical, 6)
-            Row("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { look.color }, set: { color in model.restyle { $0.look.color = color } })) }
+            Row("Colour") { Swatches(colors: Look.colors.map(\.1), chosen: Binding(get: { look.color }, set: { color in model.restyle { $0.look.color = color } })) }
             EndsRow("Head", Binding(get: { look.head }, set: { head in model.restyle { $0.look.head = head } }), Look.heads, "Small", "Big")
         } accessory: { if look != .standard { Button("Original look") { model.restyle { $0.look = .standard } }.controlSize(.small) } }
         Block("App", "Only on this Mac.") {
