@@ -93,11 +93,13 @@ struct AppearancePage: View {
             Row("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { look.color }, set: { color in model.restyle { $0.look.color = color } })) }
             EndsRow("Head", Binding(get: { look.head }, set: { head in model.restyle { $0.look.head = head } }), Look.heads, "Small", "Big")
         } accessory: { if look != .standard { Button("Original look") { model.restyle { $0.look = .standard } }.controlSize(.small) } }
-        Block("This Mac") {
+        Block("App", "Only on this Mac.") {
             Row("Theme", "System follows your Mac.") { ThemePicker() }
-            SwitchRow("Show Thea on screen", "She floats above your windows. Click to talk or mute, drag to move, right-click for more. She also appears if you share your whole screen.", $floating)
-            if floating { EndsRow("Size on screen", $size, 90...420, "Small", "Big") }
             SwitchRow("Keep her moving", "Even when your Mac is set to reduce motion.", $animate)
+        }
+        Block("On your desktop", "Only on this Mac.") {
+            SwitchRow("Show Thea on screen", "She floats above your windows. Click to talk or mute, drag to move, right-click for more. She also appears if you share your whole screen.", $floating)
+            if floating { EndsRow("Size", $size, 90...420, "Small", "Big") }
         }
     }
 }
