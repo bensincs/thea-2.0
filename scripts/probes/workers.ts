@@ -8,7 +8,7 @@ const exec=promisify(execFile);
 main(async()=>{
  if(!process.argv.includes("--run"))throw new Error("--run starts and prompts two disposable normal interactive Pi workers in Rex, using Copilot.");
  const model=process.env.THEA_WORKER_MODEL||"gpt-6.1-sol";
- const dir=await mkdtemp(join(tmpdir(),"thea-phase4-")),repo=join(dir,"repo");
+ const dir=await mkdtemp(join(tmpdir(),"thea-workers-")),repo=join(dir,"repo");
  await import("node:fs/promises").then(fs=>fs.mkdir(repo));
  const git=(cwd:string,...args:string[])=>exec("git",["-c","core.hooksPath=/dev/null",...args],{cwd,timeout:15000});
  let app:ReturnType<typeof createApp>|undefined;let stopBoard:(()=>Promise<void>)|undefined;
@@ -58,7 +58,7 @@ main(async()=>{
   assert.equal(directResult.run?.cwd,direct);assert.equal(directResult.run?.worktree,undefined);
   assert.equal((await readFile(join(direct,"direct.txt"),"utf8")).trim(),"direct");
   const report={passed:true,directNonGitDirectory:true,worktreeOptIn:true,model,normalInteractivePi:true,fullBuiltinTools:true,parallelWorkers:2,questionsAnswered:true,theaRestartPreservedWorkers:true,filesVerified:true,commitsVerified:true,finishJobRequired:true,sourceCheckoutUnchanged:true,worktreesRetainedUntilFixtureCleanup:true,rexServerRestartTested:false};
-  await saveReport("phase4",report);console.log(JSON.stringify(report));
+  await saveReport("workers",report);console.log(JSON.stringify(report));
  }finally{
   if(app){for(const run of app.jobs.runs(false))if(run.sessionId&&run.blockId&&!refs.some(ref=>ref.sessionId===run.sessionId))refs.push({sessionId:run.sessionId,blockId:run.blockId});await app.close();}
   for(const ref of refs)try{await rex.stop(ref);}catch{}

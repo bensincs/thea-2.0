@@ -13,7 +13,7 @@
     "pi-extensions/*"
   ],
   "scripts": {
-    "build": "yarn workspaces foreach -Apt --exclude thea run build && tsc && node dist/scripts/copy-assets.js",
+    "build": "yarn workspaces foreach -Apt --exclude thea run build && tsc",
     "typecheck": "tsc --noEmit && yarn workspaces foreach -Apt --exclude thea run typecheck",
     "test": "node --test supervisor/*.test.mjs && tsx --test scripts/probes/*.test.ts && yarn workspaces foreach -Apt --exclude thea run test",
     "dev": "yarn build && yarn workspace @thea/server dev",
@@ -22,16 +22,13 @@
     "probe:brain": "tsx scripts/probes/brain.ts",
     "setup:board": "tsx --conditions=development scripts/setup-board.ts",
     "probe:orchestrator": "tsx --conditions=development scripts/probes/orchestrator.ts",
-    "probe:phase3": "tsx --conditions=development scripts/probes/phase3.ts",
-    "probe:phase4": "tsx --conditions=development scripts/probes/phase4.ts",
-    "probe:phase2-brain": "tsx --conditions=development scripts/probes/phase2-brain.ts",
     "probe:models": "tsx scripts/probes/models.ts",
-    "probe:voice": "tsx scripts/probes/voice.ts",
     "probe:rex": "tsx scripts/probes/rex.ts",
     "probe:vikunja": "tsx scripts/probes/vikunja.ts",
-    "probe:voice-browser": "tsx scripts/probes/voice-browser.ts",
     "probe:vikunja-local": "tsx scripts/probes/vikunja-local.ts",
-    "backup": "tsx --conditions=development scripts/backup.ts"
+    "backup": "tsx --conditions=development scripts/backup.ts",
+    "probe:board": "tsx --conditions=development scripts/probes/board.ts",
+    "probe:workers": "tsx --conditions=development scripts/probes/workers.ts"
   },
   "dependencies": {
     "@azure/identity": "4.14.1",

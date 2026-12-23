@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ubuntu-only Phase 0 tools. No sudo, system services, cloud changes or global installs.
+# Ubuntu-only tools for the probes. No sudo, system services, cloud changes or global installs.
 set -euo pipefail
 if [[ "${1:-}" != --run ]]; then
   echo 'Usage: bash scripts/probes/setup-local.sh --run (downloads local test tools)'
@@ -31,11 +31,4 @@ if [[ ! -x .local/tools/espeak/root/usr/bin/espeak-ng ]]; then
 fi
 export LD_LIBRARY_PATH="$PWD/.local/tools/espeak/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export ESPEAK_DATA_PATH="$PWD/.local/tools/espeak/root/usr/lib/x86_64-linux-gnu/espeak-ng-data"
-.local/tools/espeak/root/usr/bin/espeak-ng -w .local/probes/voice-question.wav 'Thea, what is the status of my jobs?'
-.local/tools/espeak/root/usr/bin/espeak-ng -w .local/probes/voice-interrupt.wav 'Actually, tell me what is happening with my jobs now?'
-ffmpeg -y -loglevel error -i .local/probes/voice-question.wav -af 'adelay=6000,apad=pad_dur=6' -ar 48000 -ac 1 -c:a pcm_s16le .local/probes/voice-input.wav
-.local/tools/espeak/root/usr/bin/espeak-ng -w .local/probes/phase2-question.wav 'What changed in this repository today?'
-.local/tools/espeak/root/usr/bin/espeak-ng -w .local/probes/phase2-correction.wav 'Actually, I meant yesterday.'
-.local/tools/espeak/root/usr/bin/espeak-ng -w .local/probes/phase2-approval.wav 'Delete the README file.'
-ffmpeg -y -loglevel error -i .local/probes/phase2-question.wav -af 'adelay=6000,apad=pad_dur=30' -ar 48000 -ac 1 -c:a pcm_s16le .local/probes/phase2-input.wav
-echo 'Local tools ready. The WAV contains synthetic test speech, not a microphone recording.'
+echo 'Local tools ready.'

@@ -2,7 +2,7 @@
 # Builds Tailscale into one framework for the Mac, iPhone and simulator. Needs Go. Skipped when nothing changed.
 set -euo pipefail
 cd "$(dirname "$0")"
-source=${THEA_TAILNET_SOURCE:-../packages/tailnet}; out=Frameworks/TheaNet.xcframework; work=build/tailnet
+source=${THEA_TAILNET_SOURCE:-../../packages/tailnet}; out=Frameworks/TheaNet.xcframework; work=build/tailnet
 [ -d "$source" ] || { echo "Missing $source"; exit 1; }
 stamp=$(cd "$source" && cat go.mod go.sum node/*.go lib/*.go | shasum -a 256 | cut -d' ' -f1)-$(go version | tr -d ' /')
 [ "$(cat Frameworks/stamp 2>/dev/null)" != "$stamp" ] || exit 0

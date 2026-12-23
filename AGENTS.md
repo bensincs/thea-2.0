@@ -17,15 +17,16 @@ Only the server handles delegations. Only the job service writes job state.
 Only finish_job proves worker success. Idle terminals never prove success.
 Only the brain loads its own tools. Disable discovered extensions in headless sessions.
 
+## Layout
+apps/server is the API (no pages). apps/apple is the native Mac, iPhone and iPad app, one Swift package.
+packages/* are the server's parts; pi-extensions/worker is loaded by job workers. supervisor/ releases new versions.
+docs/ explains how everything works: read the page for the area you are changing and keep it true.
+docs/evidence/ holds sanitised results of past live checks. scripts/probes/ holds opt-in live checks; most cost money.
+
 ## Implementation
-Follow the supplied build plan in order. Phases 0–3 and Phase 4 core behavior have
-acceptance evidence in scripts/probes/phase*-baseline.json. Thea restart recovery
-is tested; a Rex-server restart is not tested and requires explicit approval.
-The autonomous supervisor loop is implemented and tested; see scripts/probes/orchestrator-baseline.json.
-Phase 5 spoken updates and session lifecycle have acceptance evidence in scripts/probes/phase5-baseline.json.
-The client is the native Mac app in macos/. The web app was removed at the owner's request; the server is API only.
-Phase 7 production hardening is explicitly skipped at the owner's request.
-Phase 8 uses evolve_self, isolated normal Rex workers, independent checks/trials,
+Thea restart recovery is tested; a Rex-server restart is not tested and requires explicit approval.
+There is no login and no production hardening, at the owner's request. Each owner hosts their own server.
+Self-updates use evolve_self, isolated normal Rex workers, independent checks/trials,
 and the external release supervisor. Never edit a running release or the development
 checkout for self-evolution. Review get_self_updates and approve the tested commit
 with release_self under delegated authority; verify live/rolled_back afterward.
@@ -35,7 +36,7 @@ The brain is the autonomous boss: it has full Pi tools, makes decisions, approve
 jobs, and receives durable background job events without waiting for the owner to speak.
 Workers are fully autonomous normal
 interactive Pi sessions in Rex, with normal tools and no routine per-command gates.
-Workers start in the cwd specified by each task, not automatically in Thea\u0027s repository.
+Workers start in the cwd specified by each task, not automatically in Thea's repository.
 Worktrees are optional, chosen by Thea or the worker when useful; do not impose them on every task.
 A worktree is not an OS sandbox. Only finish_job proves worker success.
 Never mark an external integration verified from mocks or type checks.

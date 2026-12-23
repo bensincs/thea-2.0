@@ -10,14 +10,14 @@ import {Approvals} from "@thea/policy";
 import {main,saveReport} from "./common.js";
 main(async()=>{
  if(!process.argv.includes("--run"))throw new Error("--run starts an isolated Vikunja integration fixture.");
- const dir=await mkdtemp(join(tmpdir(),"thea-phase3-"));let stop:(()=>Promise<void>)|undefined;let app:ReturnType<typeof createApp>|undefined;
+ const dir=await mkdtemp(join(tmpdir(),"thea-board-"));let stop:(()=>Promise<void>)|undefined;let app:ReturnType<typeof createApp>|undefined;
  try{
   const config=await initializeBoard({binary:resolve(".local/tools/vikunja"),dir,port:4366,proxyPort:4367,hookTarget:"http://127.0.0.1:4365/hooks/vikunja"});
   stop=(await startVikunja(resolve(".local/tools/vikunja"),dir,4366)).stop;
   const board=new Vikunja(config);
   app=createApp({dbPath:join(dir,"thea.db"),board:config,repos:{thea:resolve(".")},transport:{async open(){throw new Error("Voice not used");}}});
   app.server.listen(4365,"127.0.0.1");await once(app.server,"listening");
-  const input={title:"Phase 3 CI fixture",repo:"thea",prompt:"Inspect CI; do not execute commands."};
+  const input={title:"Board probe fixture",repo:"thea",prompt:"Inspect CI; do not execute commands."};
   const first=await app.jobs.create(input,"once");const again=await app.jobs.create(input,"once");
   assert.equal(first.id,again.id);assert.ok(first.taskId);
   assert.equal((await board.list()).filter(t=>t.id===first.taskId).length,1);
@@ -40,6 +40,6 @@ main(async()=>{
    }finally{driver.dispose();}
   }
   const report={passed:true,modelRouting,version:"2.9.1",oneCardPerRequest:true,realSignedWebhook:true,remoteMoveReflected:true,cancelledLabel:true,limitedApiToken:true,privateTargetsBlockedByDefault:true};
-  await saveReport("phase3",report);console.log(JSON.stringify(report));
+  await saveReport("board",report);console.log(JSON.stringify(report));
  }finally{await app?.close();await stop?.();await rm(dir,{recursive:true,force:true});}
 });

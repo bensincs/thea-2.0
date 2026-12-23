@@ -10,6 +10,6 @@ dist/
 *.db-*
 
 # Swift build output
-macos/.build/
-macos/build/
-macos/Frameworks/
+apps/apple/.build/
+apps/apple/build/
+apps/apple/Frameworks/
