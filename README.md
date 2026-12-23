@@ -396,6 +396,11 @@ The **banner** is a notice across the top of Thea Camera, "Thea is active in thi
 unless changed. Its words, colour, shape and size are kept with her look; whether it is
 showing is kept on each Mac and switched on the **Camera** page.
 
+The **Camera** page shows the picture others see. Click Thea, the banner, the whiteboard or
+the captions, there or in the list beside it, to edit that one thing; drag to move it. The
+page starts with an empty room and turns the webcam on only for **Show me** or a button
+that has to look at the room.
+
 **Captions** put her words in the picture as she says them, beside her or along the
 bottom. Off by default and set on each Mac. Only her own words from a call on that Mac
 are used, never other people's, WhatsApp replies or calls on other devices.

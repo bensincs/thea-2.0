@@ -68,24 +68,6 @@ public enum AnnotationPlace: String, CaseIterable { case camera, wall }
 /// Where something sits between the lens and the people in the picture.
 public enum Depth: String, CaseIterable, Sendable { case front, head, back }
 
-/// One switch, like the banner's: on is showing.
-struct WhiteboardCameraCard: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var camera: TheaCamera
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { model.whiteboard.on }, set: { model.setWhiteboardOnCamera($0) })) { VStack(alignment: .leading, spacing: 3) { Text("Whiteboard").font(.system(size: 14, weight: .semibold)); Text("Thea's whiteboard in the picture, with whatever is on it.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(!model.online)
-            FormRow("Where") { Picker("", selection: $camera.annotationPlace) { Text("Over the picture").tag(AnnotationPlace.camera); Text("On the wall").tag(AnnotationPlace.wall) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
-            if camera.annotationPlace == .camera {
-                EndsRow("Size", $camera.annotationSize, 0.6...1.6, "Small", "Large")
-                FormRow("Layer") { Picker("", selection: $camera.annotationDepth) { Text("Behind my head").tag(Depth.head); Text("Behind me").tag(Depth.back); Text("In front").tag(Depth.front) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
-                if model.whiteboard.on, model.whiteboard.content == nil { Text("The whiteboard is empty, so there is nothing to see yet.").font(.system(size: 12)).foregroundStyle(.secondary) }
-            }
-        }.font(.system(size: 13)).card()
-        if model.whiteboard.on, camera.annotationPlace == .wall { VStack(alignment: .leading, spacing: 12) { Text("The whiteboard's place in the picture").font(.system(size: 14, weight: .semibold)); WallControls(model: model, camera: camera, thing: .annotation) }.font(.system(size: 13)).card() }
-    }
-}
-
 /// Thea's whiteboard as it stands, whether or not a meeting is going on.
 struct WhiteboardPage: View {
     @ObservedObject var model: AppModel
@@ -120,25 +102,6 @@ struct WhiteboardPage: View {
     private func draw() async {
         guard let content = board.content else { picture = nil; return }
         if let made = await page.draw(content, on: .board), !Task.isCancelled { picture = made }
-    }
-}
-/// The same controls Thea has, for anything on the wall.
-struct WallControls: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var camera: TheaCamera
-    let thing: TheaCamera.Hung
-    private var spot: Binding<WallSpot> { thing == .sign ? $camera.signSpot : $camera.annotationSpot }
-    private var size: Binding<Double> { thing == .sign ? Binding(get: { model.style.banner.size }, set: { size in model.restyle { $0.banner.size = size } }) : $camera.annotationSize }
-    var body: some View {
-        Text(camera.previewing ? "Drag it in the preview to hang it somewhere else." : "Turn on Preview to drag it where you want.").font(.system(size: 12)).foregroundStyle(.secondary)
-        HStack { Button(camera.fitting ? "Looking…" : "Find a clear wall") { camera.hang(thing) }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { spot.wrappedValue = thing.start; size.wrappedValue = 1 }.controlSize(.small) }
-        if let note = camera.hangNote, note.thing == thing { Text(note.text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-        EndsRow("Size", size, 0.6...1.8, "Small", "Large")
-        EndsRow("Wall angle", Binding(get: { -spot.wrappedValue.turn }, set: { spot.wrappedValue.turn = -$0 }), -65...65, "Left wall", "Right wall")
-        EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
-        LampRows(lamp: spot.lamp)
-        EndsRow("Shadow", spot.shadow, 0...1, "Faint", "Strong")
-        SwitchRow("Let people pass in front of it", spot.behindPeople)
     }
 }
 #endif

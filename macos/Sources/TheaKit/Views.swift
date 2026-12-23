@@ -161,58 +161,6 @@ struct DevicesPage: View {
     }
 }
 
-struct CameraCard: View {
-    @ObservedObject var camera: TheaCamera
-    @State private var held: TheaCamera.Held?
-    @State private var from = CGPoint.zero
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) { Text(title).font(.system(size: 14, weight: .semibold)); Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                Spacer()
-                if TheaCamera.included { Button(camera.installing ? "Waiting…" : camera.installed ? "Remove" : "Install camera") { if camera.installed { camera.uninstall() } else { camera.install() } }.disabled(camera.installing) }
-            }
-            if let error = camera.error { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-            FormRow("Your webcam") { Picker("", selection: $camera.selected) { Text("Same as Mac").tag(""); ForEach(camera.cameras, id: \.id) { Text($0.name).tag($0.id) } }.labelsHidden() }
-            SwitchRow("Preview", $camera.previewing)
-            if camera.previewing {
-                CameraPicture(camera: camera).clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay { GeometryReader { space in Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                        func spot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x / space.size.width, y: p.y / space.size.height) }
-                        if held == nil { let start = spot(drag.startLocation); held = camera.grab(CGPoint(x: start.x * FigureComposer.size.width, y: start.y * FigureComposer.size.height)); if case .hung(let thing) = held { let at = thing == .sign ? camera.signSpot : camera.annotationSpot; from = CGPoint(x: at.x - start.x, y: at.y - start.y) } }
-                        let now = spot(drag.location)
-                        switch held {
-                        case .hung(let thing): var next = thing == .sign ? camera.signSpot : camera.annotationSpot; next.x = now.x + from.x; next.y = now.y + from.y; if thing == .sign { camera.signSpot = next.valid } else { camera.annotationSpot = next.valid }
-                        case .thea: var next = camera.placement; next.x = now.x; next.y = now.y; camera.placement = next.valid
-                        case nil: break
-                        }
-                    }.onEnded { _ in held = nil }) } }
-                Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }.font(.system(size: 13)).card().onAppear { camera.refresh() }.onDisappear { camera.previewing = false }
-    }
-    private var title: String { camera.watched ? "Thea Camera is in use" : camera.installed ? "Thea Camera is installed" : "Thea Camera is not installed" }
-    private var detail: String { camera.installed ? "Choose Thea Camera in the other app's video settings. Your webcam turns on only while an app is using it." : TheaCamera.included ? "Adds a webcam showing you, with Thea beside you." : "This build needs an Apple developer signature before the camera can be installed." }
-}
-struct PlacementCard: View {
-    @ObservedObject var camera: TheaCamera
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Her place in the picture").font(.system(size: 14, weight: .semibold))
-            SwitchRow("Stand her in the room", $camera.placement.inRoom)
-            if camera.placement.inRoom {
-                HStack { Button(camera.fitting ? "Looking…" : "Auto fit to room") { camera.fitToRoom() }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.placement = Placement() }.controlSize(.small) }
-                if let note = camera.fitNote { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                EndsRow("Size", $camera.placement.height, 0.25...1, "Small", "Tall")
-                EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
-                LampRows(lamp: $camera.placement.lamp)
-                EndsRow("Shadow", $camera.placement.shadow, 0...1, "Faint", "Strong")
-                SwitchRow("Let people pass in front of her", $camera.placement.behindPeople)
-            }
-        }.font(.system(size: 13)).card()
-    }
-}
-
 /// Everything she knows about her owner, in plain sight and easy to remove.
 struct MemoryPage: View {
     @ObservedObject var model: AppModel

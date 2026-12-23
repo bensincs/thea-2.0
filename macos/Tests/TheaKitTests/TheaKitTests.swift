@@ -102,6 +102,16 @@ final class TheaKitTests: XCTestCase {
             if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
         } } } }
     }
+    @MainActor func testThingsInThePictureAreChosenAndMovedByHand() {
+        let defaults = UserDefaults(suiteName: "stage-test")!; defaults.removePersistentDomain(forName: "stage-test"); let camera = TheaCamera(speech: SpeechLevel(), defaults: defaults)
+        func middle(_ element: TheaCamera.Element) -> CGPoint { let area = camera.frame(of: element)!; return CGPoint(x: area.midX, y: area.midY) }
+        XCTAssertEqual(camera.element(at: middle(.thea)), .thea); XCTAssertNil(camera.element(at: CGPoint(x: 300, y: 300)), "empty room"); XCTAssertNil(camera.frame(of: .banner), "off")
+        let her = camera.frame(of: .thea)!; camera.move(to: CGPoint(x: 0.5, y: 0.9)); XCTAssertEqual(camera.placement.x, 0.5, accuracy: 0.001); XCTAssertLessThan(camera.frame(of: .thea)!.midX, her.midX - 200, "the outline follows")
+        camera.bannerOn = true; XCTAssertEqual(camera.element(at: CGPoint(x: 300, y: 10)), .banner); camera.chosen = .banner; XCTAssertNil(camera.position, "a strip along the top does not move")
+        var sign = Banner(); sign.shape = .sign; camera.banner = sign; XCTAssertNotNil(camera.position); camera.move(to: CGPoint(x: 0.3, y: 0.3)); XCTAssertEqual(camera.signSpot.x, 0.3, accuracy: 0.001); XCTAssertEqual(camera.element(at: middle(.banner)), .banner)
+        camera.chosen = .captions; camera.captionsOn = true; XCTAssertNil(camera.frame(of: .captions), "no example unless the page is open"); XCTAssertFalse(camera.previewing, "choosing never turns the webcam on")
+        camera.chosen = .thea; camera.placement.inRoom = false; XCTAssertNil(camera.position); XCTAssertGreaterThan(camera.frame(of: .thea)!.minX, 1000, "in the corner")
+    }
     @MainActor func testOneSwitchPutsTheWhiteboardInThePicture() {
         let model = AppModel(defaults: UserDefaults(suiteName: "whiteboard-test")!); model.receive(event("whiteboard", #"{"on":false,"content":{"html":"<p>Plan</p>"}}"#)); XCTAssertEqual(model.whiteboard.content?.html, "<p>Plan</p>"); XCTAssertNil(model.camera.annotation)
         model.receive(event("whiteboard", #"{"on":true,"content":{"html":"<p>Plan</p>"}}"#)); XCTAssertEqual(model.camera.annotation?.html, "<p>Plan</p>", "on is showing, in a meeting or not")

@@ -51,36 +51,6 @@ extension Banner {
     }
 }
 
-struct BannerCard: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var camera: TheaCamera
-    private var banner: Banner { model.style.banner }
-    private static let colors = ["#FFB020", "#E5484D", "#2F9E5B", "#3E7BFA", "#8E5CF7", "#16181F", "#FFFFFF"]
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: $camera.bannerOn) { VStack(alignment: .leading, spacing: 3) { Text("Banner").font(.system(size: 14, weight: .semibold)); Text("A notice across the top of Thea Camera, so everyone knows she is there.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
-            if !camera.previewing, banner.shape == .sign, let sign = banner.sign() {
-                ZStack { LinearGradient(colors: [Color(white: 0.8), Color(white: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing); Image(decorative: sign, scale: 1).resizable().scaledToFit().padding(16).shadow(color: .black.opacity(0.4), radius: 5, x: 2, y: 4) }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
-            } else if !camera.previewing, let art = banner.image() {
-                ZStack(alignment: .top) { LinearGradient(colors: [Color(white: 0.34), Color(white: 0.22)], startPoint: .top, endPoint: .bottom); Image(decorative: art, scale: 1).resizable().scaledToFit() }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
-            }
-            FormRow("Says") { TextField("Thea is active in this meeting", text: Binding(get: { banner.text }, set: { text in model.restyle { $0.banner.text = String(text.prefix(120)) } })).textFieldStyle(.roundedBorder) }
-            FormRow("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { banner.color }, set: { color in model.restyle { $0.banner.color = color } })) }
-            FormRow("Shape") { Picker("", selection: Binding(get: { banner.shape }, set: { shape in model.restyle { $0.banner.shape = shape } })) { Text("Full width").tag(Banner.Shape.bar); Text("Pill").tag(Banner.Shape.pill); Text("Sign on the wall").tag(Banner.Shape.sign) }.pickerStyle(.segmented).labelsHidden().frame(width: 330) }
-            if banner.shape != .sign { FormRow("Size") { Slider(value: Binding(get: { banner.size }, set: { size in model.restyle { $0.banner.size = size } }), in: 0.6...1.8) } }
-            SwitchRow("Warning symbol", Binding(get: { banner.icon }, set: { icon in model.restyle { $0.banner.icon = icon } }))
-            HStack { Text("Meeting apps may show it back to front in your own preview. Everyone else sees it the right way round.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); Spacer(); if banner != Banner() { Button("Reset") { model.restyle { $0.banner = Banner() } }.controlSize(.small) } }
-        }.font(.system(size: 13)).card()
-    }
-}
-
-struct SignCard: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var camera: TheaCamera
-    var body: some View {
-        if camera.bannerOn, model.style.banner.shape == .sign { VStack(alignment: .leading, spacing: 12) { Text("The sign's place in the picture").font(.system(size: 14, weight: .semibold)); WallControls(model: model, camera: camera, thing: .sign) }.font(.system(size: 13)).card() }
-    }
-}
 /// A slider with a word at each end.
 struct EndsRow: View {
     let title: String; @Binding var value: Double; let range: ClosedRange<Double>, low: String, high: String

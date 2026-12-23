@@ -101,16 +101,23 @@ public struct FigureComposer {
 /// Webcam plus Thea, delivered to the "Thea Camera" virtual webcam and to the preview in Thea's window.
 /// The real webcam is on only while one of those is in use.
 @MainActor public final class TheaCamera: NSObject, ObservableObject {
-    @Published public private(set) var picture: CGImage?
+    /// Kept apart, so a new picture does not redraw every control beside it.
+    public let stage = StagePicture()
     @Published public private(set) var error: String?
     @Published public private(set) var cameras: [(id: String, name: String)] = []
     @Published public private(set) var installed = false
     @Published public private(set) var watched = false
     @Published public private(set) var installing = false
-    @Published public var selected: String { didSet { defaults.set(selected, forKey: "camera.webcam"); if engine.running { engine.stop(); update() } } }
+    @Published public var selected: String { didSet { defaults.set(selected, forKey: "camera.webcam"); if seeing { seeing = false; engine.drop(); update() } } }
     /// Where she stands. Changed by dragging her in the preview.
     @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement"); if words != nil { drawCaption() }; placeAnnotation() } }
-    @Published public var previewing = false { didSet { update() } }
+    /// The Camera page is open. It shows an empty room until the webcam is asked for.
+    @Published public var staging = false { didSet { if staging != oldValue { update(); settle() } } }
+    /// The webcam is on for the Camera page.
+    @Published public var previewing = false { didSet { if previewing != oldValue { update() } } }
+    /// What the Camera page is editing.
+    public enum Element: String, CaseIterable { case thea, banner, whiteboard, captions }
+    @Published public var chosen = Element.thea { didSet { if chosen != oldValue { settle() } } }
     /// Kept on this Mac, so it works at once and never appears on another Mac by surprise.
     @Published public var bannerOn: Bool { didSet { defaults.set(bannerOn, forKey: "camera.banner"); drawBanner() } }
     var banner = Banner() { didSet { if banner != oldValue { drawBanner() } } }
@@ -122,9 +129,41 @@ public struct FigureComposer {
     @Published public var annotationSize: Double { didSet { defaults.set(annotationSize, forKey: "camera.annotationSize"); placeAnnotation() } }
     @Published public var annotationDepth: Depth { didSet { defaults.set(annotationDepth.rawValue, forKey: "camera.annotationDepth"); engine.panelDepth = annotationDepth } }
     private func keep(_ spot: WallSpot, _ thing: Hung) { defaults.set(try? JSONEncoder().encode(spot.valid), forKey: "camera.spot." + thing.rawValue); engine.move(thing, to: spot.valid) }
-    /// Whatever is under the pointer moves: something on the wall, or Thea.
-    enum Held: Equatable { case thea, hung(Hung) }
-    func grab(_ point: CGPoint) -> Held? { for thing in [Hung.annotation, .sign] { if let item = engine.items[thing], item.bounds(placement).insetBy(dx: -14, dy: -14).contains(point) { return .hung(thing) } }; return placement.inRoom ? .thea : nil }
+    /// Where something is in the picture, from its top left. Nil when it is not showing.
+    func frame(of element: Element) -> CGRect? {
+        let size = FigureComposer.size
+        func flipped(_ image: CIImage?) -> CGRect? { image.map { CGRect(x: $0.extent.minX, y: size.height - $0.extent.maxY, width: $0.extent.width, height: $0.extent.height) } }
+        switch element {
+        case .thea: let look = Figure.look, head = Caption.head(placement.valid, look: look), half = head.radius * max(1, look.body / look.skull), top = head.center.y - head.radius, feet = placement.inRoom ? placement.valid.y * size.height : size.height - FigureComposer.corner.minY - 22; return CGRect(x: head.center.x - half, y: top, width: half * 2, height: max(1, feet - top))
+        case .banner: return engine.items[.sign]?.bounds(placement) ?? engine.banner.map { CGRect(x: 0, y: 0, width: size.width, height: $0.extent.height) }
+        case .whiteboard: return engine.items[.annotation]?.bounds(placement) ?? flipped(engine.panel)
+        case .captions: return flipped(engine.caption)
+        }
+    }
+    /// What is under a point, front to back. What is already chosen wins, so it can be moved from behind something.
+    func element(at point: CGPoint) -> Element? {
+        let near = { (element: Element) in self.frame(of: element)?.insetBy(dx: -10, dy: -10).contains(point) == true }, overAll = chosen == .whiteboard && annotationPlace == .camera
+        if near(chosen), !overAll { return chosen }
+        return [.captions, .thea, .banner, .whiteboard].first(where: near)
+    }
+    /// The chosen thing's own point: her feet, or the middle of what hangs. Nil when it cannot be moved.
+    var position: CGPoint? {
+        switch chosen {
+        case .thea: placement.inRoom ? CGPoint(x: placement.x, y: placement.y) : nil
+        case .banner: engine.items[.sign].map { CGPoint(x: $0.spot.x, y: $0.spot.y) }
+        case .whiteboard: engine.items[.annotation].map { CGPoint(x: $0.spot.x, y: $0.spot.y) }
+        case .captions: nil
+        }
+    }
+    func move(to point: CGPoint) {
+        guard position != nil else { return }
+        switch chosen {
+        case .thea: var next = placement; next.x = point.x; next.y = point.y; placement = next.valid
+        case .banner: var next = signSpot; next.x = point.x; next.y = point.y; signSpot = next.valid
+        case .whiteboard: var next = annotationSpot; next.x = point.x; next.y = point.y; annotationSpot = next.valid
+        case .captions: break
+        }
+    }
     private func drawBanner() {
         let sign = bannerOn && banner.shape == .sign; engine.items[.sign] = sign ? banner.wallItem(signSpot.valid) : nil
         engine.banner = bannerOn && !sign ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption(); placeAnnotation()
@@ -145,17 +184,18 @@ public struct FigureComposer {
         if annotationPlace == .wall { engine.panel = nil; engine.items[.annotation] = WallItem(face: page, kind: .whiteboard, spot: annotationSpot.valid, width: 0.36 * annotationSize) }
         else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.glass(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0) }
     }
-    @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
-    @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); sample() } }
-    private var words: String?, fading: Task<Void, Never>?
+    @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); say(nil) } }
+    @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); drawCaption() } }
+    private var words: String?, speaking = false, fading: Task<Void, Never>?
+    /// Shows where her words will be, only while captions are being edited and nobody is watching.
+    private var example: String? { staging && chosen == .captions && !watched ? "My words will appear here while I am talking." : nil }
     /// What Thea is saying right now. It clears a few seconds after her last word.
     func say(_ text: String?) {
-        fading?.cancel(); let next = captionsOn ? text : nil; if next != words { words = next; drawCaption() }
-        guard next != nil else { return }
-        fading = Task { [weak self] in try? await Task.sleep(for: .seconds(3.5)); guard let self, !Task.isCancelled else { return }; self.words = nil; self.drawCaption() }
+        fading?.cancel(); speaking = captionsOn && text != nil; let next = captionsOn ? text ?? example : nil; if next != words { words = next; drawCaption() }
+        guard speaking else { return }
+        fading = Task { [weak self] in try? await Task.sleep(for: .seconds(3.5)); guard let self, !Task.isCancelled else { return }; self.say(nil) }
     }
-    /// Shows where her words will be, when choosing it in the preview and she is not talking.
-    private func sample() { if previewing, captionsOn, !watched { say("My words will appear here while I am talking.") } else { drawCaption() } }
+    private func settle() { if !speaking { say(nil) } }
     private func drawCaption() { engine.caption = words.flatMap { Caption($0, place: captionPlace, placement: placement, look: Figure.look, clear: engine.banner?.extent.height ?? 0) }?.layer }
     /// What Thea is doing, shown by her figure.
     var mood: Mood { get { engine.mood } set { engine.mood = newValue } }
@@ -173,7 +213,7 @@ public struct FigureComposer {
         super.init()
         engine.placement = placement.valid; engine.panelDepth = annotationDepth; drawBanner()
         following = speech.$value.sink { [engine] in engine.level = $0 }
-        engine.onPicture = { [weak self] picture in Task { @MainActor in if self?.previewing == true { self?.picture = picture } } }
+        engine.onPicture = { [weak self] picture in Task { @MainActor in if self?.staging == true { self?.stage.image = picture } } }
     }
     public func start() {
         guard timer == nil else { return }
@@ -191,18 +231,30 @@ public struct FigureComposer {
     private func update() {
         let camera = VirtualCamera.find(), viewers = camera?.viewers ?? 0
         if installed != (camera != nil) { installed = camera != nil }
-        if watched != (viewers > 0) { watched = viewers > 0 }
-        engine.publish(to: watched ? camera : nil); engine.preview = previewing
-        guard watched || previewing else { if engine.running { engine.stop() }; if picture != nil { picture = nil }; return }
-        guard !engine.running else { return }
-        error = nil; engine.start()
+        if watched != (viewers > 0) { watched = viewers > 0; settle() }
+        engine.publish(to: watched ? camera : nil); engine.preview = staging
+        guard watched || staging else { seeing = false; if engine.running { engine.stop() }; if stage.image != nil { stage.image = nil }; return }
+        if !engine.running { engine.start() }
+        guard watched || previewing else { if seeing { seeing = false; error = nil; engine.drop() }; return }
+        guard !seeing else { return }
+        seeing = true; error = nil
         Task {
             guard await AVCaptureDevice.requestAccess(for: .video) else { error = "Camera access is off. Allow Thea in System Settings → Privacy & Security → Camera."; return }
             refresh()
             let preferred = AVCaptureDevice.systemPreferredCamera.flatMap { VirtualCamera.isOurs($0.uniqueID) ? nil : $0 }
-            guard engine.running, let device = AVCaptureDevice(uniqueID: selected) ?? preferred ?? cameras.first.flatMap({ AVCaptureDevice(uniqueID: $0.id) }), let input = try? AVCaptureDeviceInput(device: device) else { error = "No webcam is available. Showing Thea only."; return }
+            guard seeing, let device = AVCaptureDevice(uniqueID: selected) ?? preferred ?? cameras.first.flatMap({ AVCaptureDevice(uniqueID: $0.id) }), let input = try? AVCaptureDeviceInput(device: device) else { if seeing { error = "No webcam is available. Showing Thea only." }; return }
             engine.use(input)
         }
+    }
+    /// The real webcam is wanted, by an app or by the Camera page.
+    private var seeing = false
+    /// Shown on the Camera page until the webcam is on.
+    public var emptyRoom: CIImage { get { engine.emptyRoom } set { engine.emptyRoom = newValue } }
+    /// Looks at the room, turning the webcam on for it if the Camera page has not already.
+    private func look(keeping: Bool, _ thing: Hung) async -> (placement: Placement, foundAngle: Bool, wall: SIMD2<Double>?)? {
+        if staging, !watched { previewing = true }
+        for _ in 0..<24 { if let found = await engine.fit(placement, keeping: keeping, item: thing) { return found }; guard previewing || watched, error == nil else { return nil }; try? await Task.sleep(for: .milliseconds(250)) }
+        return nil
     }
     @Published public private(set) var fitting = false
     @Published public private(set) var fitNote: String?
@@ -210,8 +262,8 @@ public struct FigureComposer {
         guard !fitting else { return }
         fitting = true; fitNote = nil
         Task {
-            if let found = await engine.fit(placement, item: .sign) { placement = found.placement; if let wall = found.wall { signSpot.x = wall.x; signSpot.y = wall.y }; fitNote = found.foundAngle ? "Fitted to this room. Drag her if you would like her somewhere else." : "Placed on clear floor, but there were too few upright lines to read the camera angle. Adjust it below." }
-            else { fitNote = "Turn on the preview first." }
+            if let found = await look(keeping: false, .sign) { placement = found.placement; if let wall = found.wall { signSpot.x = wall.x; signSpot.y = wall.y }; fitNote = found.foundAngle ? "Fitted to this room. Drag her if you would like her somewhere else." : "Placed on clear floor, but there were too few upright lines to read the camera angle. Set it under Fine tuning." }
+            else { fitNote = "There was no webcam picture to look at." }
             fitting = false
         }
     }
@@ -223,10 +275,10 @@ public struct FigureComposer {
         Task {
             let text: String
             if engine.items[thing] == nil { text = "Switch it on first, so there is something to hang." }
-            else if let found = await engine.fit(placement, keeping: true, item: thing) {
+            else if let found = await look(keeping: true, thing) {
                 if found.foundAngle { placement.horizon = found.placement.horizon }
                 if let wall = found.wall { if thing == .sign { signSpot.x = wall.x; signSpot.y = wall.y } else { annotationSpot.x = wall.x; annotationSpot.y = wall.y }; text = "Hung on the clearest wall." } else { text = "There is no clear wall big enough. Make it smaller, or drag it where you want." }
-            } else { text = "Turn on the preview first." }
+            } else { text = "There was no webcam picture to look at." }
             hangNote = (thing, text); fitting = false
         }
     }
@@ -258,7 +310,7 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let composer = FigureComposer(), context = CIContext(options: [.cacheIntermediates: false])
     // Everything below is touched only on `queue`, apart from these locked values.
     private let lock = NSLock()
-    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage, faces: [CGRect])?, _looking = false, _preview = false, _running = false, _banner: CIImage?, _caption: CIImage?, _panel: CIImage?, _panelDepth = Depth.head, _items: [TheaCamera.Hung: WallItem] = [:]
+    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage, faces: [CGRect])?, _looking = false, _preview = false, _running = false, _banner: CIImage?, _caption: CIImage?, _panel: CIImage?, _panelDepth = Depth.head, _emptyRoom = CameraEngine.plainRoom, _items: [TheaCamera.Hung: WallItem] = [:]
     var panel: CIImage? { get { lock.withLock { _panel } } set { lock.withLock { _panel = newValue } } }
     var panelDepth: Depth { get { lock.withLock { _panelDepth } } set { lock.withLock { _panelDepth = newValue } } }
     var items: [TheaCamera.Hung: WallItem] { get { lock.withLock { _items } } set { lock.withLock { _items = newValue } } }
@@ -302,6 +354,16 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             session.commitConfiguration(); session.startRunning()
         }
     }
+    /// Turns the webcam off but keeps drawing.
+    func drop() { queue.async { [self] in session.stopRunning(); session.beginConfiguration(); session.inputs.forEach(session.removeInput); session.commitConfiguration(); latest = nil; light = nil; lock.withLock { _seen = nil } } }
+    var emptyRoom: CIImage { get { lock.withLock { _emptyRoom } } set { lock.withLock { _emptyRoom = newValue } } }
+    /// A pale wall and a floor, so there is somewhere to put things.
+    private static let plainRoom: CIImage = {
+        let all = CGRect(origin: .zero, size: FigureComposer.size), floor = all.height * 0.3
+        func shade(_ from: CGFloat, _ to: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CIImage { CIFilter(name: "CISmoothLinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: low), "inputPoint1": CIVector(x: 0, y: high), "inputColor0": CIColor(red: from, green: from * 0.99, blue: from * 0.97), "inputColor1": CIColor(red: to, green: to * 0.99, blue: to * 0.98)])!.outputImage! }
+        let skirting = CIImage(color: CIColor(red: 0.8, green: 0.795, blue: 0.785)).cropped(to: CGRect(x: 0, y: floor, width: all.width, height: 13))
+        return skirting.composited(over: shade(0.42, 0.52, 0, floor).cropped(to: CGRect(x: 0, y: 0, width: all.width, height: floor))).composited(over: shade(0.64, 0.75, floor, all.height)).cropped(to: all)
+    }()
     func stop() { running = false; queue.async { [self] in timer?.cancel(); timer = nil; session.stopRunning(); latest = nil; light = nil; lock.withLock { _seen = nil }; target?.stop(); target = nil } }
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) { if let frame = sample.imageBuffer { latest = frame } }
 
@@ -309,10 +371,11 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         count += 1
         let placement = placement, items = items, panel = panel, depth = panelDepth, wantsPeople = panel != nil && depth != .front || placement.inRoom && placement.behindPeople || items.values.contains { $0.spot.behindPeople }, seen = wantsPeople ? lock.withLock { _seen } : nil
         // A mask only fits the frame it was made from, so draw that frame.
-        let webcam = (seen?.frame ?? latest).map { CIImage(cvPixelBuffer: $0) }
-        if placement.inRoom || !items.isEmpty, let latest {
+        // The stand-in room is only for the Camera page, never for an app.
+        let webcam = (seen?.frame ?? latest).map { CIImage(cvPixelBuffer: $0) } ?? (target == nil ? emptyRoom : nil)
+        if placement.inRoom || !items.isEmpty, webcam != nil {
             if light == nil || count % 10 == 0 { let now = composer.light(in: webcam, placement: placement, context: context); var next = light?.blended(toward: now, 0.25) ?? now; if placement.lamp != nil { next.toward = now.toward }; light = next }
-            if wantsPeople { findPeople(in: latest) }
+            if wantsPeople, let latest { findPeople(in: latest) }
         }
         let pose = animator.step(mood, level: Double(level), time: CACurrentMediaTime())
         var wall = TheaCamera.Hung.allCases.compactMap { thing in items[thing].flatMap { item in painters[thing]?.layer(item, placement: placement, light: light).map { (layer: FigureComposer.grainy($0, frame: count), depth: item.spot.behindPeople ? Depth.back : .front) } } }
@@ -410,12 +473,13 @@ struct VirtualCamera {
     }
 }
 
+public final class StagePicture: ObservableObject { @Published public internal(set) var image: CGImage? }
 public struct CameraPicture: View {
-    @ObservedObject var camera: TheaCamera
-    public init(camera: TheaCamera) { self.camera = camera }
+    @ObservedObject var stage: StagePicture
+    public init(camera: TheaCamera) { stage = camera.stage }
     public var body: some View {
-        ZStack { Color.black; if let picture = camera.picture { Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
-            .aspectRatio(16 / 9, contentMode: .fit).accessibilityLabel("Your webcam with Thea in the corner")
+        ZStack { Color(white: 0.16); if let image = stage.image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
+            .aspectRatio(16 / 9, contentMode: .fit).accessibilityLabel("What Thea Camera shows")
     }
 }
 #endif

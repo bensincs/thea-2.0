@@ -46,14 +46,4 @@ public struct Caption {
     var layer: CIImage { CIImage(cgImage: image).transformed(by: CGAffineTransform(translationX: corner.x, y: FigureComposer.size.height - corner.y - CGFloat(image.height))) }
 }
 
-struct CaptionsCard: View {
-    @ObservedObject var camera: TheaCamera
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: $camera.captionsOn) { VStack(alignment: .leading, spacing: 3) { Text("Captions").font(.system(size: 14, weight: .semibold)); Text("Shows what Thea says in the picture, as she says it.").font(.system(size: 12)).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
-            if camera.captionsOn { FormRow("Where") { Picker("", selection: $camera.captionPlace) { Text("Beside her").tag(Caption.Place.bubble); Text("Along the bottom").tag(Caption.Place.bottom) }.pickerStyle(.segmented).labelsHidden().frame(width: 280) } }
-            Text("Only her own words, and only from a call on this Mac. Never what other people say, and never her messages.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.font(.system(size: 13)).card()
-    }
-}
 #endif

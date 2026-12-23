@@ -36,7 +36,7 @@ public struct MainWindow: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if page != .today { VStack(alignment: .leading, spacing: 4) { Text(page.rawValue).font(.system(size: 26, weight: .bold)); Text(page.detail).font(.system(size: 13)).foregroundStyle(.secondary) }.padding(.bottom, 6) }
                         content
-                    }.frame(maxWidth: 680, alignment: .leading).padding(.horizontal, 32).padding(.top, 44).padding(.bottom, 32).frame(maxWidth: .infinity)
+                    }.frame(maxWidth: page == .camera ? 960 : 680, alignment: .leading).padding(.horizontal, 32).padding(.top, 44).padding(.bottom, 32).frame(maxWidth: .infinity)
                 }.id(page)
                 if let error = model.actionError {
                     HStack { Image(systemName: "exclamationmark.triangle.fill"); Text(error).fixedSize(horizontal: false, vertical: true); Spacer(); Button("Dismiss", action: model.clearError).controlSize(.small) }.font(.system(size: 12)).foregroundStyle(.orange).padding(12).background(.orange.opacity(0.1))
@@ -56,7 +56,7 @@ public struct MainWindow: View {
         case .appearance: AppearancePage(model: model)
         case .whatsapp: WhatsAppPage(model: model)
         case .sound: DevicesPage(audio: model.audio, model: model)
-        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); SignCard(model: model, camera: model.camera); WhiteboardCameraCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); PlacementCard(camera: model.camera)
+        case .camera: CameraPage(model: model, camera: model.camera) { page = .whiteboard }
         case .server: ServerPage(model: model)
         case .mac: MacPage()
         case .updates: UpdatesPage(model: model)

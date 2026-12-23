@@ -172,7 +172,16 @@ import WebRTC
         model.restyle { $0.look = Look(color: "#2FD3C4", head: 0.85) }; model.camera.bannerOn = true
         for (name, change) in [("bar", { (b: inout Banner) in }), ("pill", { $0.shape = .pill; $0.color = "#E5484D"; $0.text = "Notes are being taken by Thea, an AI assistant" }), ("long", { $0.color = "#16181F"; $0.size = 1.8; $0.icon = false; $0.text = String(repeating: "A very long warning ", count: 6) })] as [(String, (inout Banner) -> Void)] { var banner = Banner(); change(&banner); if let art = banner.image() { try NSBitmapImageRep(cgImage: art).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/banner-\(name).png")) } }
         await model.loadConfig()
-        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1560 : page == .camera ? 1250 : 700), to: dir + "/window-\(page.rawValue).png") }
+        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1560 : 700), to: dir + "/window-\(page.rawValue).png") }
+        // The Camera page with each thing chosen, in a real room if one is given.
+        try await render(MainWindow(model: model, page: .camera), size: NSSize(width: 920, height: 700), to: dir + "/camera-page-empty.png")
+        if args.count > 4, let room = CIImage(contentsOf: URL(fileURLWithPath: args[4])) { model.camera.emptyRoom = FigureComposer().fit(room) }
+        model.camera.captionsOn = true; UserDefaults.standard.set(true, forKey: "camera.fineTuning")
+        for element in TheaCamera.Element.allCases {
+            model.camera.chosen = element; if element == .banner { model.restyle { $0.banner.shape = .sign }; model.camera.signSpot.x = 0.6 }; if element == .whiteboard { model.camera.annotationPlace = .wall }
+            try await render(MainWindow(model: model, page: .camera), size: NSSize(width: element == .whiteboard ? 1200 : 920, height: 900), to: dir + "/camera-page-\(element.rawValue).png")
+        }
+        UserDefaults.standard.removeObject(forKey: "camera.fineTuning")
         let context = CIContext(), people = CIImage(color: CIColor(red: 0.42, green: 0.47, blue: 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 480))
         for (name, mood) in [("listening", Mood.listening), ("talking", .talking)] { try context.writePNGRepresentation(of: FigureComposer().image(webcam: people, pose: .still(mood)), to: URL(fileURLWithPath: dir + "/camera-\(name).png"), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB()) }
         let strip = CGContext(data: nil, width: 240 * 5, height: 270, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
