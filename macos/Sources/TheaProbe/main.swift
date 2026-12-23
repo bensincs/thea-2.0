@@ -111,7 +111,8 @@ import WebRTC
         UserDefaults.standard.removeObject(forKey: "server")
         try await Task.sleep(for: .seconds(1))
         try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover.png")
-        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 660, height: 560), to: dir + "/window-\(page.rawValue).png") }
+        await model.loadConfig()
+        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 660, height: page == .settings ? 1240 : 560), to: dir + "/window-\(page.rawValue).png") }
         let context = CIContext(), people = CIImage(color: CIColor(red: 0.42, green: 0.47, blue: 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 480))
         for (name, mood) in [("listening", Mood.listening), ("talking", .talking)] { try context.writePNGRepresentation(of: FigureComposer().image(webcam: people, pose: .still(mood)), to: URL(fileURLWithPath: dir + "/camera-\(name).png"), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB()) }
         let strip = CGContext(data: nil, width: 240 * 5, height: 270, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!

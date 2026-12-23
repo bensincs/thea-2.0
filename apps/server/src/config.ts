@@ -9,10 +9,10 @@ export function config(env = process.env) {
   if(trial&&(!env.THEA_DB_PATH||!dbPath.startsWith(resolve(home,".local/releases/trials")+"/")))throw new Error("Trial requires an isolated database under .local/releases/trials.");
   const port = Number(env.THEA_PORT || 4310);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("THEA_PORT must be 1..65535.");
-  if (!env.THEA_FOUNDRY_ENDPOINT || !env.THEA_LIVE_DEPLOYMENT) throw new Error("Set THEA_FOUNDRY_ENDPOINT and THEA_LIVE_DEPLOYMENT.");
-  let endpoint: URL;
-  try { endpoint = new URL(env.THEA_FOUNDRY_ENDPOINT); } catch { throw new Error("Invalid THEA_FOUNDRY_ENDPOINT."); }
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== "/")
+  // Left out on a new server: it is then set up in the Mac app.
+  let endpoint: URL | undefined;
+  try { endpoint = env.THEA_FOUNDRY_ENDPOINT ? new URL(env.THEA_FOUNDRY_ENDPOINT) : undefined; } catch { throw new Error("Invalid THEA_FOUNDRY_ENDPOINT."); }
+  if (endpoint && (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== "/"))
     throw new Error("THEA_FOUNDRY_ENDPOINT must be an HTTPS resource origin with no credentials.");
   let publicOrigin: string | undefined;
   if (env.THEA_PUBLIC_ORIGIN) {
@@ -36,7 +36,7 @@ export function config(env = process.env) {
   const tunnel=!trial&&env.THEA_TAILSCALE!=="false"?{binary:resolve(repo,"packages/tailnet/dist/thea-tunnel"),dir:resolve(home,".local/tailscale"),name,key:env.THEA_TAILSCALE_AUTHKEY||undefined}:undefined;
   const backup=!trial&&env.THEA_BACKUP_ACCOUNT&&env.THEA_BACKUP_RECIPIENT?{account:env.THEA_BACKUP_ACCOUNT,recipient:env.THEA_BACKUP_RECIPIENT}:undefined;
   if(backup&&(!/^[a-z0-9]{3,24}$/.test(backup.account)||!/^age1[a-z0-9]{40,}$/.test(backup.recipient)))throw new Error("Invalid backup settings. Run yarn backup setup.");
-  return {home,trial,tunnel,backup,releaseId:env.THEA_RELEASE_ID,evolution:!trial&&env.THEA_RELEASES_ENABLED!=="false"?{home,source:repo,dbPath,port}:undefined,whatsapp,voicePolicy:{idleMs,rotateMs}, autonomy:{enabled:!trial&&env.THEA_AUTONOMY_ENABLED!=="false",maxRunsPerHour:autonomyMax},brainMcp:!trial&&env.THEA_BRAIN_MCP!=="false",board,repos,port,workerEnabled:!trial&&env.THEA_WORKERS_ENABLED!=="false",workerLimit,workerModel:env.THEA_WORKER_MODEL||"",workerThinking:env.THEA_WORKER_THINKING||"high",workerRoot:resolve(home,".local/workers"),workerExtension:resolve(repo,"pi-extensions/worker/dist/index.js"), endpoint: endpoint.origin, deployment: env.THEA_LIVE_DEPLOYMENT, credential: env.THEA_AZURE_CREDENTIAL || "default",
+  return {home,trial,tunnel,backup,releaseId:env.THEA_RELEASE_ID,evolution:!trial&&env.THEA_RELEASES_ENABLED!=="false"?{home,source:repo,dbPath,port}:undefined,whatsapp,voicePolicy:{idleMs,rotateMs}, autonomy:{enabled:!trial&&env.THEA_AUTONOMY_ENABLED!=="false",maxRunsPerHour:autonomyMax},brainMcp:!trial&&env.THEA_BRAIN_MCP!=="false",board,repos,port,workerEnabled:!trial&&env.THEA_WORKERS_ENABLED!=="false",workerLimit,workerModel:env.THEA_WORKER_MODEL||"",workerThinking:env.THEA_WORKER_THINKING||"high",workerRoot:resolve(home,".local/workers"),workerExtension:resolve(repo,"pi-extensions/worker/dist/index.js"), endpoint: endpoint?.origin||"", deployment: env.THEA_LIVE_DEPLOYMENT||"", credential: env.THEA_AZURE_CREDENTIAL || "default",
     brainCwd:resolve(home,env.THEA_BRAIN_CWD||"."),brainModel: env.THEA_BRAIN_MODEL || "", brainThinking: env.THEA_BRAIN_THINKING || "low",
     brainSessionDir: resolve(home, env.THEA_BRAIN_SESSION_DIR || ".local/brain"),
     dbPath, publicOrigin:trial?undefined:publicOrigin };

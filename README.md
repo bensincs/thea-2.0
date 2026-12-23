@@ -483,6 +483,26 @@ repeated. This is not a promise of exactly-once remote delivery. WhatsApp wire
 behavior and pairing require a real linked phone; mocks are not live verification.
 Baileys is unofficial and WhatsApp may restrict the linked account. Prefer a spare.
 
+## Settings
+
+Set these in the Mac app under **Settings → Thea herself**, or with `GET` and
+`POST /api/settings`. They apply without a restart and are kept in the database:
+
+| Setting | Takes effect |
+| --- | --- |
+| Foundry address, voice model, Azure sign-in, silence before hanging up | Next call |
+| Brain model and thinking | At once, while she is idle; the conversation continues |
+| Workers on or off, model, thinking, how many at once | New jobs |
+| Following up on jobs by herself, and how often | At once |
+
+Nothing is saved until it works. Voice settings are checked with Azure without making a
+call, and only Azure addresses are accepted because her sign-in token is sent there. A
+brain model that cannot start is dropped and the previous one comes back.
+
+`.env` supplies the starting values, and saved ones win; send `null` to go back. A new
+server can start with none of them and be set up in the app. Ports, folders, the job
+board, backups and the server's Tailscale name are still set in `.env` and need a restart.
+
 ## Her owner, soul and memories
 
 Nothing about the owner is in the code. A new Thea asks what to call them, then saves

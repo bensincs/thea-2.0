@@ -7,7 +7,7 @@ import { MeetingFloor } from "./meeting.js";
 import { settle, speechChunks } from "./speech.js";
 import { Transcript } from "./transcript.js";
 import { VoiceError, type Connection, type Transport } from "./transport.js";
-export { foundryTransport, VoiceError, credential, type Connection, type Transport } from "./transport.js";
+export { checkFoundry, foundryTransport, VoiceError, credential, type Connection, type Transport } from "./transport.js";
 
 export interface VoicePolicy { callGapMs?:number;meetingIdleMs?:number;idleMs?:number;rotateMs?:number;gapMs?:number;coalesceMs?:number;pollMs?:number;context?:()=>string;identity?:()=>IdentityView;localTime?:()=>string|undefined }
 interface Active {

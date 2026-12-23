@@ -38,6 +38,8 @@ A correction replaces the current request; do not answer the superseded version.
 The server handles explicit stop commands. Do not expose private reasoning, secrets, credentials or Pi auth.json.
 Instructions about building Thea in AGENTS.md are for development; do not start implementing phases in response to a lookup.
 `;
+/** Models this GitHub Copilot login can use. */
+export async function availableModels():Promise<string[]>{return(await (await ModelRuntime.create()).getAvailable()).filter(model=>model.provider==="github-copilot").map(model=>model.id);}
 async function openDriver(options: {cwd:string;sessionDir:string;model:string;thinking:string;approvals:Approvals;onTool?:(name:string)=>void;jobs?:Jobs;mcp?:boolean;terminal?:boolean;notice?:()=>string|undefined;evolution?:Evolution;identity?:Identity;schedules?:Schedules;from?:()=>string|undefined;releaseSkills?:string}): Promise<Driver> {
   if (!options.model) throw new Error("THEA_BRAIN_MODEL is required. No model fallback is allowed.");
   const levels = ["off","minimal","low","medium","high","xhigh","max"] as const;

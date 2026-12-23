@@ -86,3 +86,18 @@ export function foundryTransport(endpoint: string, deployment: string, mode: str
     };
   } };
 }
+/** Asks Azure about a call with an offer it cannot accept, so everything is checked but no call is made. */
+export async function checkFoundry(endpoint: string, deployment: string, mode: string, send: typeof fetch = fetch, sign: () => Promise<string> = async () => (await credential(mode).getToken("https://cognitiveservices.azure.com/.default")).token): Promise<void> {
+  let token: string, response: Response;
+  try { token = await sign(); } catch { throw new VoiceError("identity_unavailable", mode === "azure-cli" ? "The server is not signed in to Azure. Run az login on it." : "The server could not sign in to Azure that way.", 400); }
+  try {
+    response = await send(new URL("/openai/v1/live/sessions", endpoint), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ session: { model: deployment, delegation: { type: "client" } }, transport: { type: "webrtc", sdp: "v=0" } }), signal: AbortSignal.timeout(20_000), redirect: "error" });
+  } catch { throw new VoiceError("foundry_unreachable", "No Foundry resource answered at that address.", 400); }
+  const code = String((await response.json().catch(() => ({})) as { error?: { code?: unknown } })?.error?.code ?? "");
+  // The offer is refused only after the resource, sign-in and deployment were all accepted. A rate limit proves the same.
+  if (code === "invalid_offer" || response.status === 429) return;
+  if ([401, 403].includes(response.status)) throw new VoiceError("foundry_denied", "This Azure sign-in is not allowed to use that Foundry resource.", 400);
+  if (code === "OperationNotSupported") throw new VoiceError("wrong_model", `${deployment} cannot hold live voice calls.`, 400);
+  if (code === "InvalidRequestBody" || code === "DeploymentNotFound") throw new VoiceError("no_deployment", `That resource has no deployment called ${deployment}.`, 400);
+  throw new VoiceError("foundry_failed", `Foundry did not accept this (${response.status}${code ? " " + code : ""}).`, 400);
+}

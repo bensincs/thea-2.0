@@ -42,6 +42,16 @@ public struct Release: Decodable, Identifiable {
     public let tests, trial: Check?
 }
 public struct Releases: Decodable { public struct Health: Decodable { public let supervised: Bool? }; public let health: Health?; public let updates: [Release] }
+/// What can be changed on the server while she runs.
+public struct ServerConfig: Decodable, Equatable {
+    public struct Values: Decodable, Equatable {
+        public var foundryEndpoint, voiceModel, azureSignIn: String; public var voiceIdleMinutes: Int
+        public var brainModel, brainThinking: String
+        public var workersEnabled: Bool; public var workerModel, workerThinking: String; public var workerLimit: Int
+        public var autonomyEnabled: Bool; public var autonomyPerHour: Int
+    }
+    public let values: Values; public let models, thinking, signIns: [String]
+}
 public struct Reminder: Decodable, Identifiable, Equatable { public let id: Int; public let text, when: String; public let cron: String?; public let task: Bool? }
 public struct Reminders: Decodable, Equatable { public let timezone: String?; public let reminders: [Reminder] }
 public struct DueReminder: Decodable { public let id, text: String }

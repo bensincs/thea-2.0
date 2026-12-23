@@ -252,6 +252,72 @@ struct TailscaleCard: View {
     }
 }
 
+/// Settings kept by the server, so they are the same from every Mac.
+struct ServerConfigCards: View {
+    @ObservedObject var model: AppModel
+    @State private var draft: ServerConfig.Values?
+    @State private var saving: String?
+    @State private var notes: [String: (text: String, good: Bool)] = [:]
+    private static let signIns = ["azure-cli": "Azure CLI login", "managed-identity": "Managed identity", "default": "Automatic"]
+    var body: some View {
+        Group {
+            if let config = model.config, let draft = Binding($draft) { cards(config, draft) }
+            else if model.online { Text("Loading Thea's own settings…").font(.caption).foregroundStyle(.secondary) }
+        }
+        .onAppear { if draft == nil { draft = model.config?.values } }
+        .task(id: model.online) { await model.loadConfig(); if draft == nil { draft = model.config?.values } }
+        .onChange(of: model.server) { draft = nil; notes = [:] }
+        .onChange(of: model.config) { before, now in if draft == nil || draft == before?.values { draft = now?.values } }
+    }
+    @ViewBuilder private func cards(_ config: ServerConfig, _ draft: Binding<ServerConfig.Values>) -> some View {
+        let now = config.values, d = draft.wrappedValue
+        Text("Thea herself").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 8)
+        card("Voice", "The Microsoft Foundry resource she talks through. Changes are tested first and used from the next call.", key: "voice", changed: d.foundryEndpoint != now.foundryEndpoint || d.voiceModel != now.voiceModel || d.azureSignIn != now.azureSignIn || d.voiceIdleMinutes != now.voiceIdleMinutes,
+             save: ["foundryEndpoint": d.foundryEndpoint, "voiceModel": d.voiceModel, "azureSignIn": d.azureSignIn, "voiceIdleMinutes": d.voiceIdleMinutes]) {
+            row("Foundry address") { TextField("https://my-resource.openai.azure.com", text: draft.foundryEndpoint).textFieldStyle(.roundedBorder) }
+            row("Voice model") { TextField("gpt-live-1.2", text: draft.voiceModel).textFieldStyle(.roundedBorder) }
+            row("Azure sign-in") { Picker("", selection: draft.azureSignIn) { ForEach(config.signIns, id: \.self) { Text(Self.signIns[$0] ?? $0).tag($0) } }.labelsHidden() }
+            row("Hang up after") { Stepper("\(d.voiceIdleMinutes) minute\(d.voiceIdleMinutes == 1 ? "" : "s") of silence", value: draft.voiceIdleMinutes, in: 1...30) }
+        }
+        card("Brain", "The model that thinks and acts for her, through GitHub Copilot. Changing it takes a few seconds and keeps the conversation.", key: "brain", changed: d.brainModel != now.brainModel || d.brainThinking != now.brainThinking, save: ["brainModel": d.brainModel, "brainThinking": d.brainThinking]) {
+            row("Model") { models(config, draft.brainModel) }
+            row("Thinking") { thinking(config, draft.brainThinking) }
+        }
+        card("Workers", "They do longer jobs in the background. Changes apply to new jobs.", key: "workers", changed: d.workersEnabled != now.workersEnabled || d.workerModel != now.workerModel || d.workerThinking != now.workerThinking || d.workerLimit != now.workerLimit || d.autonomyEnabled != now.autonomyEnabled || d.autonomyPerHour != now.autonomyPerHour,
+             save: ["workersEnabled": d.workersEnabled, "workerModel": d.workerModel, "workerThinking": d.workerThinking, "workerLimit": d.workerLimit, "autonomyEnabled": d.autonomyEnabled, "autonomyPerHour": d.autonomyPerHour].filter { !($0.key == "workerModel" && d.workerModel.isEmpty) }) {
+            Toggle("Use workers", isOn: draft.workersEnabled).toggleStyle(.switch)
+            row("Model") { models(config, draft.workerModel) }
+            row("Thinking") { thinking(config, draft.workerThinking) }
+            row("At once") { Stepper("\(d.workerLimit)", value: draft.workerLimit, in: 1...4) }
+            Toggle("Let her follow up on jobs by herself", isOn: draft.autonomyEnabled).toggleStyle(.switch)
+            if d.autonomyEnabled { row("At most") { Stepper("\(d.autonomyPerHour) times an hour", value: draft.autonomyPerHour, in: 10...1000, step: 10) } }
+        }
+    }
+    private func card<Content: View>(_ title: String, _ detail: String, key: String, changed: Bool, save: [String: Any], @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 13, weight: .medium)); Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            content()
+            HStack {
+                if let note = notes[key], !changed || !note.good { Text(note.text).font(.caption).foregroundStyle(note.good ? .green : .orange).fixedSize(horizontal: false, vertical: true) }
+                Spacer()
+                if changed, saving == nil { Button("Undo") { draft = model.config?.values; notes[key] = nil } }
+                Button(saving == key ? "Testing…" : "Save") { send(save, key) }.disabled(!changed || saving != nil)
+            }
+        }.font(.system(size: 12)).card()
+    }
+    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View { HStack { Text(title).frame(width: 110, alignment: .leading); content().accessibilityLabel(title); Spacer(minLength: 0) } }
+    /// Keeps a model that is no longer offered visible, and allows typing if the list is unavailable.
+    @ViewBuilder private func models(_ config: ServerConfig, _ value: Binding<String>) -> some View {
+        if config.models.isEmpty { TextField("Model", text: value).textFieldStyle(.roundedBorder) }
+        else { Picker("", selection: value) { if !config.models.contains(value.wrappedValue) { Text(value.wrappedValue.isEmpty ? "Choose…" : value.wrappedValue + " (unavailable)").tag(value.wrappedValue) }; ForEach(config.models, id: \.self) { Text($0).tag($0) } }.labelsHidden() }
+    }
+    private func thinking(_ config: ServerConfig, _ value: Binding<String>) -> some View { Picker("", selection: value) { ForEach(config.thinking, id: \.self) { Text($0 == "xhigh" ? "Extra high" : $0.capitalized).tag($0) } }.labelsHidden() }
+    private func send(_ body: [String: Any], _ key: String) {
+        saving = key; notes[key] = nil
+        Task { let problem = await model.configure(body); notes[key] = problem.map { ($0, false) } ?? ("Saved and working.", true); saving = nil }
+    }
+}
+
 struct SettingsPage: View {
     @ObservedObject var model: AppModel
     @State private var address = ""
@@ -278,6 +344,7 @@ struct SettingsPage: View {
             if floating { HStack { Text("Size").font(.system(size: 12)); Slider(value: $floatingSize, in: 90...420) } }
         }.card()
         Toggle(isOn: $animate) { VStack(alignment: .leading, spacing: 2) { Text("Animate Thea").font(.system(size: 13, weight: .medium)); Text("Moves her in the menu and on screen even when your Mac is set to reduce motion.").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).card()
+        ServerConfigCards(model: model)
     }
     private func save() {
         guard !checking else { return }

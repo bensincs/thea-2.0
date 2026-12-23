@@ -1,7 +1,7 @@
 import type { BrainPort, BrainHealth, BrainRequest, BrainResult } from "@thea/shared";
 import { redact } from "@thea/policy";
 import type { Driver } from "./sdk.js";
-export { sdkDriver, type Driver } from "./sdk.js";
+export { availableModels, sdkDriver, type Driver } from "./sdk.js";
 export { Supervisor,type AutonomyOptions } from "./supervisor.js";
 
 export function prompt(request:BrainRequest,context="The job board is not configured."):string{
@@ -21,9 +21,10 @@ export class Brain implements BrainPort {
   private idleWaiters:(()=>void)[]=[]; private stoppingWork?:Promise<void>;
   private idle(){return this.busy?new Promise<void>(yes=>this.idleWaiters.push(yes)):Promise.resolve();}
   private status:BrainHealth;
-  constructor(model:string,thinking:string,factory:()=>Promise<Driver>,private changed:(health:BrainHealth)=>void=()=>{},private timeoutMs=45_000,private context:()=>string=()=>"The job board is not configured."){
+  constructor(model:string,thinking:string,private factory:(model:string,thinking:string)=>Promise<Driver>,private changed:(health:BrainHealth)=>void=()=>{},private timeoutMs=45_000,private context:()=>string=()=>"The job board is not configured."){
     this.status={state:"starting",model,thinking,login:"configured"};
-    this.starting=Promise.resolve().then(factory).then(driver=>{this.driver=driver;this.update("ready");}).catch(error=>{
+    if(!model){this.status={...this.status,state:"setup",message:"Choose a model for Thea's brain in the Mac app's Settings."};this.starting=Promise.resolve();return;}
+    this.starting=Promise.resolve().then(()=>factory(model,thinking)).then(driver=>{this.driver=driver;this.update("ready");}).catch(error=>{
       this.update("error",error instanceof Error?redact(error.message):"The Pi brain could not start.");
     });
   }
@@ -59,7 +60,7 @@ export class Brain implements BrainPort {
       await this.starting;
       while(this.queue.length&&!this.stopping&&!this.paused){
         const item=this.queue.shift()!;
-        if(!this.driver||this.status.state==="error"){
+        if(!this.driver||this.status.state==="error"||this.status.state==="setup"){
           item.reject(new Error(this.status.message||"The Pi brain is unavailable."));continue;
         }
         const work:Work={item,cancelled:false,steering:Promise.resolve()};this.active=work;
@@ -84,6 +85,24 @@ export class Brain implements BrainPort {
         }finally{clearTimeout(timer);if(this.active===work)this.active=undefined;}
       }
     }finally{this.busy=false;for(const yes of this.idleWaiters.splice(0))yes();if(this.queue.length&&!this.stopping&&!this.paused)void this.pump();}
+  }
+  /** Swaps the model while idle. The conversation carries on. If the new one cannot start, the old one comes back. */
+  async change(model:string,thinking:string){
+    if(this.stopping)throw new Error("Thea is stopping.");
+    if(this.active||this.queue.length||this.paused)throw new Error("Thea is working on something. Try again when she has finished.");
+    // Paused first, so a request arriving now waits for the new model instead of slipping in between.
+    this.paused=true;await this.starting;await this.idle();const before=this.status;
+    const open=async(to:{model:string;thinking:string})=>{this.status={...before,...to};this.update("starting");this.driver=await this.factory(to.model,to.thinking);this.status.login="configured";this.update("ready");};
+    this.starting=(async()=>{
+      this.driver?.dispose();this.driver=undefined;
+      try{await open({model,thinking});}
+      catch(error){
+        if(before.state==="ready")await open(before).catch(()=>{this.status={...before};this.update("error","Neither the new nor the previous model could start.");});
+        else{this.status={...before};this.update(before.state,before.message);}
+        throw error;
+      }
+    })();
+    try{await this.starting;}finally{this.starting=Promise.resolve();this.paused=false;void this.pump();}
   }
   async cancel(ids:string[]){
     const match=new Set(ids);

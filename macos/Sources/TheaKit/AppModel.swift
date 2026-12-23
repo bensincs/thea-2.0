@@ -16,6 +16,7 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public internal(set) var whatsapp: WhatsAppStatus?
     @Published public internal(set) var identity: Identity?
     @Published public internal(set) var reminders: Reminders?
+    @Published public internal(set) var config: ServerConfig?
     @Published public internal(set) var state = VoiceState.off
     @Published public internal(set) var message: String?
     @Published public internal(set) var muted = false
@@ -167,7 +168,7 @@ public struct Notice: Equatable { public let title, body: String }
         await voice.stop()
         let old = loop; loop = nil; old?.cancel(); await old?.value
         api.point(to: url); server = url; defaults.set(url.absoluteString, forKey: Server.key)
-        call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; pairing = false; actionError = nil
+        call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; config = nil; pairing = false; actionError = nil
         start()
     }
     /// A phone drops connections while it sleeps, so check at once when it wakes.
@@ -267,6 +268,11 @@ public struct Notice: Equatable { public let title, body: String }
     public func save(_ body: [String: Any], to path: String) async -> Bool {
         actionError = nil
         do { try await api.post(path, body); await refresh(); return true } catch { actionError = error.localizedDescription; return false }
+    }
+    public func loadConfig() async { if online, let value: ServerConfig = try? await api.get("/api/settings") { config = value } }
+    /// Nil once the server has tried it and saved it; otherwise what was wrong.
+    public func configure(_ change: [String: Any]) async -> String? {
+        do { try await api.post("/api/settings", change, timeout: 90); await loadConfig(); return nil } catch { await loadConfig(); return error.localizedDescription }
     }
     /// WhatsApp and self-updates have no event stream.
     public func refresh() async {

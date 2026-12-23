@@ -33,7 +33,9 @@ export class Supervisor {
  private notify(){const health=this.health(),key=JSON.stringify(health);if(key!==this.lastPublished){this.lastPublished=key;this.changed(health);}}
  pause(){this.store.db.prepare("INSERT INTO settings VALUES('autonomy_paused','1') ON CONFLICT(key) DO UPDATE SET value='1'").run();this.notify();}
  resume(){this.store.db.prepare("INSERT INTO settings VALUES('autonomy_paused','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();this.lastError=undefined;this.notify();void this.tick();}
- start(){if(!this.options.enabled)return;this.timer=setInterval(()=>{void this.tick();},this.options.pollMs??1000);this.timer.unref();void this.tick();}
+ /** Takes effect at once, without restarting. */
+ configure(enabled:boolean,maxRunsPerHour:number){this.options={...this.options,enabled,maxRunsPerHour};this.notify();void this.tick();}
+ start(){this.timer=setInterval(()=>{void this.tick();},this.options.pollMs??1000);this.timer.unref();void this.tick();}
  tick():Promise<void>{
   if(this.closed||!this.options.enabled)return Promise.resolve();
   this.initialize();

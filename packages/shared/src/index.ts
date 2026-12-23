@@ -5,7 +5,7 @@ export type Device="mac"|"iphone"|"ipad";
 export const DEVICES:Record<Device,string>={mac:"Mac",iphone:"iPhone",ipad:"iPad"};
 /** Every app sees this, so each can show where the one call is. */
 export interface VoiceStatus { state: VoiceState; session: string | null; message?: string; reconnect?:boolean; device?:Device; muted?:boolean; meeting?:boolean }
-export interface BrainHealth { state: "starting" | "ready" | "working" | "error"; model: string; thinking: string; login: "configured" | "verified" | "error"; message?: string; tools?:string[] }
+export interface BrainHealth { state: "setup" | "starting" | "ready" | "working" | "error"; model: string; thinking: string; login: "configured" | "verified" | "error"; message?: string; tools?:string[] }
 export interface Approval { id: string; action: string; status: "pending" | "dismissed" | "approved"; time: number }
 export interface BrainRequest { /** Longer than usual, for work nobody is waiting on. */ limitMs?:number; meeting?:boolean; channel?:string; source?:"user"|"event"; id: string; turns: Turn[]; text: string; mode: "ask" | "correct" | "stop"; progress: () => void }
 export function requestMode(text:string): BrainRequest["mode"] {
@@ -18,6 +18,7 @@ export interface BrainPort {
   ask(request: BrainRequest): Promise<BrainResult>;
   cancel(ids: string[]): Promise<void>;
   conversing?():boolean;
+  change?(model:string,thinking:string):Promise<void>;
   chat?():string|undefined;
   health(): BrainHealth;
   shutdown(): Promise<void>;

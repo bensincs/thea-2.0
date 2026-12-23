@@ -70,3 +70,17 @@ test("background events never count as talking with the owner; a WhatsApp number
   assert.equal(f.brain.conversing(),false);
  }finally{await f.brain.shutdown();}
 });
+test("the model can change while idle; a bad one brings the old one back with nothing lost",async()=>{
+ const opened:string[]=[],closed:string[]=[];
+ const brain=new Brain("old","low",async(model,thinking)=>{opened.push(model+" "+thinking);if(model==="bad")throw new Error("Copilot model bad is unavailable.");return{async run(){return "from "+model;},async steer(){return false;},async abort(){},dispose(){closed.push(model);}};});
+ try{
+  assert.equal((await brain.ask(request("a"))).answer,"from old");await brain.change("new","high");assert.equal(brain.health().model,"new");assert.equal(brain.health().thinking,"high");assert.equal((await brain.ask(request("b"))).answer,"from new");
+  const failing=brain.change("bad","low"),waiting=brain.ask(request("c"));await assert.rejects(failing,/unavailable/);assert.equal((await waiting).answer,"from new","a request made meanwhile is still answered");assert.equal(brain.health().model,"new");assert.equal(brain.health().state,"ready");
+  assert.deepEqual(opened,["old low","new high","bad low","new high"]);assert.deepEqual(closed,["old","new"]);
+ }finally{await brain.shutdown();}
+});
+test("a brain with no model yet waits to be set up instead of failing",async()=>{
+ const brain=new Brain("","low",async()=>({async run(){return "hi";},async steer(){return false;},async abort(){},dispose(){}}));
+ try{assert.equal(brain.health().state,"setup");await assert.rejects(brain.ask(request("a")),/Settings/);assert.equal(brain.health().state,"setup");await brain.change("small","low");assert.equal((await brain.ask(request("b"))).answer,"hi");}finally{await brain.shutdown();}
+});
+test("a busy brain refuses to change",async()=>{const f=fixture();try{const asked=f.brain.ask(request("a"));await sleep(0);await assert.rejects(f.brain.change("x","low"),/working on something/);f.finish("ok");await asked;}finally{await f.brain.shutdown();}});

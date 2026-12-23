@@ -9,6 +9,7 @@ main(async()=>{
   repos:{fixture:dir},voicePolicy:{rotateMs:75000},autonomy:{enabled:true,intervalMs:0},
   boardAdapter:{async list(){return tasks;},async create(job){const id=tasks.length+1;tasks.push({id,title:job.title,description:marker(job.id)+"\n"+job.prompt,project_id:1,done:false});return id;},async sync(){},column(){return undefined;}},
   transport:foundryTransport(required("THEA_FOUNDRY_ENDPOINT"),required("THEA_LIVE_DEPLOYMENT"),process.env.THEA_AZURE_CREDENTIAL||"azure-cli"),
+  live:{defaults:{foundryEndpoint:"https://example.openai.azure.com",voiceModel:"gpt-live-1.2",azureSignIn:"azure-cli",voiceIdleMinutes:2,brainModel:"gpt-6-luna",brainThinking:"low",workersEnabled:true,workerModel:"gpt-6.1-sol",workerThinking:"high",workerLimit:2,autonomyEnabled:true,autonomyPerHour:120},async models(){return["gpt-6-luna","gpt-6.1-sol"];},async checkVoice(){}},
   brainFactory:()=>({async ask(request){if(request.source!=="event")console.log("BACKEND",JSON.stringify({meeting:request.meeting,text:request.text,turns:request.turns.map(turn=>turn.text)}));return{status:"answered",answer:/how many/i.test(request.text)?"Two of your jobs are running.":"The fixture backend received the request."};},async cancel(){},health:()=>({state:"ready",model:"fixture",thinking:"low",login:"verified"}),async shutdown(){}})});
  app.server.listen(4383,"127.0.0.1");await once(app.server,"listening");
  const make=(title:string,prompt:string)=>app.jobs.create({title,cwd:dir,prompt},title);

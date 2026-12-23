@@ -1,11 +1,15 @@
 import {mkdir,writeFile,realpath,stat} from "node:fs/promises";import {resolve,join} from "node:path";
 import {Rex,type WorkerRef} from "@thea/rex";import type {Jobs,Run} from "./index.js";import {makeWorktree} from "./worktree.js";
-export interface DispatcherConfig {root:string;workerExtension:string;model:string;thinking:string;serverUrl:string;limit?:number}
+export interface DispatcherConfig {root:string;workerExtension:string;model:string;thinking:string;serverUrl:string;limit?:number;enabled?:boolean}
 export class Dispatcher {
  private timer?:ReturnType<typeof setInterval>;private follow?:()=>void;private ticking?:Promise<void>;private stopped=true;
  constructor(private jobs:Jobs,private config:DispatcherConfig,private rex=new Rex()){
   jobs.onCancel=async job=>{const run=jobs.runs(false).filter(r=>r.jobId===job.id).sort((a,b)=>b.attempt-a.attempt)[0];if(!run)return;this.jobs.updateRun(run.jobId,run.attempt,{phase:"stop_pending"});const ref=run.sessionId&&run.blockId?run as WorkerRef:run.label?await this.rex.find(run.label):undefined;if(ref)await this.rex.stop(ref);this.jobs.updateRun(run.jobId,run.attempt,{phase:"ended"});};
  }
+ /** New workers use this; running ones carry on as they are. */
+ configure(change:Pick<DispatcherConfig,"model"|"thinking"|"limit"|"enabled">){this.config={...this.config,...change};void this.tick();}
+ enabled(){return this.config.enabled!==false&&!!this.config.model;}
+ model(){return this.config.model;}
  start(){
   this.stopped=false;
   this.follow=this.rex.events((ref,name,state)=>{
@@ -40,7 +44,7 @@ export class Dispatcher {
    if(Date.now()-run.lastReport>60000&&["starting","running"].includes(this.jobs.get(run.jobId).state))this.jobs.question(run.jobId,"No worker heartbeat for a minute. Inspect Rex before retrying.");
   }
   await this.jobs.reconcile();
-  if(this.jobs.paused()||this.jobs.lastError)return;
+  if(this.jobs.paused()||this.jobs.lastError||!this.enabled())return;
   for(;;){
    const claim=this.jobs.claim(this.config.limit||2);if(!claim)break;
    try{
