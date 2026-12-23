@@ -34,8 +34,9 @@ export function config(env = process.env) {
   const whatsapp=!trial?{dir:resolve(home,".local/whatsapp"),first:{enabled:env.THEA_WHATSAPP_ENABLED==="true",allow:whatsappAllow}}:undefined;
   const name=(env.THEA_TAILSCALE_NAME||"thea").toLowerCase();if(!/^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$/.test(name)||name.startsWith("thea-app-"))throw new Error("THEA_TAILSCALE_NAME must be a short machine name.");
   const tunnel=!trial&&env.THEA_TAILSCALE!=="false"?{binary:resolve(repo,"packages/tailnet/dist/thea-tunnel"),dir:resolve(home,".local/tailscale"),name,key:env.THEA_TAILSCALE_AUTHKEY||undefined}:undefined;
-  const backup=!trial&&env.THEA_BACKUP_ACCOUNT&&env.THEA_BACKUP_RECIPIENT?{account:env.THEA_BACKUP_ACCOUNT,recipient:env.THEA_BACKUP_RECIPIENT}:undefined;
-  if(backup&&(!/^[a-z0-9]{3,24}$/.test(backup.account)||!/^age1[a-z0-9]{40,}$/.test(backup.recipient)))throw new Error("Invalid backup settings. Run yarn backup setup.");
+  // Managed in the app. The environment only supplies starting values.
+  const backup={account:env.THEA_BACKUP_ACCOUNT||undefined,recipient:env.THEA_BACKUP_RECIPIENT||undefined};
+  if(backup.account&&!/^[a-z0-9]{3,24}$/.test(backup.account)||backup.recipient&&!/^age1[a-z0-9]{40,}$/.test(backup.recipient))throw new Error("Invalid backup settings. Run yarn backup setup.");
   return {home,trial,tunnel,backup,releaseId:env.THEA_RELEASE_ID,evolution:!trial&&env.THEA_RELEASES_ENABLED!=="false"?{home,source:repo,dbPath,port}:undefined,whatsapp,voicePolicy:{idleMs,rotateMs}, autonomy:{enabled:!trial&&env.THEA_AUTONOMY_ENABLED!=="false",maxRunsPerHour:autonomyMax},brainMcp:!trial&&env.THEA_BRAIN_MCP!=="false",board,repos,port,workerEnabled:!trial&&env.THEA_WORKERS_ENABLED!=="false",workerLimit,workerModel:env.THEA_WORKER_MODEL||"",workerThinking:env.THEA_WORKER_THINKING||"high",workerRoot:resolve(home,".local/workers"),workerExtension:resolve(repo,"pi-extensions/worker/dist/index.js"), endpoint: endpoint?.origin||"", deployment: env.THEA_LIVE_DEPLOYMENT||"", credential: env.THEA_AZURE_CREDENTIAL || "default",
     brainCwd:resolve(home,env.THEA_BRAIN_CWD||"."),brainModel: env.THEA_BRAIN_MODEL || "", brainThinking: env.THEA_BRAIN_THINKING || "low",
     brainSessionDir: resolve(home, env.THEA_BRAIN_SESSION_DIR || ".local/brain"),

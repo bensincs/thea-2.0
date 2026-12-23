@@ -2,8 +2,9 @@ import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { Decrypter, Encrypter } from "age-encryption";
+import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import type { Store } from "@thea/db";
 const exec = promisify(execFile);
 
@@ -36,11 +37,16 @@ export async function unpack(data: Uint8Array, dir: string): Promise<{ made: str
   return { made: JSON.parse(await readFile(join(root, "about.json"), "utf8")).made, turns };
 }
 
+export class BackupError extends Error { status = 400; }
 export class Vault {
-  constructor(private account: string, private token: () => Promise<string>, private send: typeof fetch = fetch) { if (!/^[a-z0-9]{3,24}$/.test(account)) throw new Error("THEA_BACKUP_ACCOUNT must be a storage account name."); }
+  constructor(private account: string, private token: () => Promise<string>, private send: typeof fetch = fetch) { if (!/^[a-z0-9]{3,24}$/.test(account)) throw new BackupError("Enter a storage account name: 3 to 24 small letters and digits."); }
   private async call(path: string, init: RequestInit = {}): Promise<Response> {
-    const response = await this.send(`https://${this.account}.blob.core.windows.net/backups${path}`, { ...init, headers: { Authorization: "Bearer " + await this.token(), "x-ms-version": "2024-11-04", ...init.headers }, signal: AbortSignal.timeout(300_000) });
-    if (!response.ok) throw new Error(`Azure storage answered ${response.status} ${response.headers.get("x-ms-error-code") || ""}`.trim()); return response;
+    let response: Response; try { response = await this.send(`https://${this.account}.blob.core.windows.net/backups${path}`, { ...init, headers: { Authorization: "Bearer " + await this.token(), "x-ms-version": "2024-11-04", ...init.headers }, signal: AbortSignal.timeout(300_000) }); } catch { throw new BackupError(`No storage account called ${this.account} answered.`); }
+    const code = response.headers.get("x-ms-error-code") || "";
+    if (code === "AuthorizationFailure") throw new BackupError("The storage refused this server's network. Allow it in the account's networking settings, or move the server onto its network.");
+    if (code === "AuthorizationPermissionMismatch") throw new BackupError("This Azure sign-in may not write to that storage. It needs the Storage Blob Data Contributor role.");
+    if (code === "ContainerNotFound") throw new BackupError("That storage account has no container called backups.");
+    if (!response.ok) throw new Error(`Azure storage answered ${response.status} ${code}`.trim()); return response;
   }
   async put(name: string, data: Uint8Array) { await this.call("/" + name, { method: "PUT", body: data as BodyInit, headers: { "x-ms-blob-type": "BlockBlob", "If-None-Match": "*", "Content-Type": "application/octet-stream" } }); }
   async get(name: string): Promise<Uint8Array> { return new Uint8Array(await (await this.call("/" + name)).arrayBuffer()); }
@@ -62,15 +68,54 @@ export class NightlyBackup {
   health() { return { state: this.state.failures ? "failing" : this.state.last ? "ok" : "waiting", last: this.state.last, ...(this.state.error ? { error: this.state.error } : {}) }; }
   private night(time: number) { return new Intl.DateTimeFormat("en-CA", { timeZone: this.timezone(), dateStyle: "short" }).format(time - 3 * HOUR); }
   private save(state: State) { this.state = state; this.store.db.prepare("INSERT INTO settings(key,value) VALUES('backup',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(state)); }
+  /** Off until someone turns it on. */
+  active: () => boolean = () => true;
+  /** Backs up straight away, whatever the time, and says how it went. */
+  async runNow(): Promise<void> { await this.running; if (this.closed) return; await this.go(false); if (this.state.failures) throw new BackupError(this.state.error || "The backup failed."); }
   tick(): Promise<void> {
     if (this.running) return this.running; const now = this.now();
-    if (this.closed || this.state.retry && now < this.state.retry || this.state.last && this.night(this.state.last) === this.night(now)) return Promise.resolve();
+    if (this.closed || !this.active() || this.state.retry && now < this.state.retry || this.state.last && this.night(this.state.last) === this.night(now)) return Promise.resolve();
+    return this.go(true);
+  }
+  private go(warn: boolean): Promise<void> {
+    const now = this.now();
     return this.running = this.make().then(() => { if (!this.closed) { this.save({ last: this.now() }); this.log("backup_done"); } }, error => {
-      if (this.closed) return; const failures = (this.state.failures ?? 0) + 1, tell = failures >= 3 && now - (this.state.warned ?? 0) > 24 * HOUR;
+      if (this.closed) return; const failures = (this.state.failures ?? 0) + 1, tell = warn && failures >= 3 && now - (this.state.warned ?? 0) > 24 * HOUR;
       this.save({ ...this.state, failures, retry: now + HOUR, error: error instanceof Error ? error.message.slice(0, 200) : "Unknown error", ...(tell ? { warned: now } : {}) }); this.log("backup_failed");
       if (tell) this.warn("My nightly backup is failing" + (this.state.last ? ", and the last good one was " + new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: this.timezone() }).format(this.state.last) : "") + ". " + this.state.error);
     }).finally(() => { this.running = undefined; });
   }
+  succeeded() { this.save({ last: this.now() }); }
   start() { this.timer = setInterval(() => void this.tick(), 5 * 60_000); this.timer.unref(); void this.tick(); }
   async close() { this.closed = true; clearInterval(this.timer); await this.running; }
+}
+
+interface Config { account?: string; recipient?: string; enabled?: boolean }
+/** What the app can see and change. The recovery key is returned once and never kept. */
+export class Backups {
+  readonly nightly: NightlyBackup; private config: Config; private busy = false;
+  constructor(private store: Store, private source: Source, private vault: (account: string) => Vault, defaults: { account?: string; recipient?: string }, timezone: () => string | undefined, warn: (text: string) => void, log: (event: string) => void = () => {}) {
+    const row = store.db.prepare("SELECT value FROM settings WHERE key='backup-config'").get();
+    this.config = row ? JSON.parse(String(row.value)) : { ...defaults, enabled: !!(defaults.account && defaults.recipient) };
+    this.nightly = new NightlyBackup(store, async () => backUp(this.source, this.vault(this.config.account!), this.config.recipient!), timezone, warn, log); this.nightly.active = () => this.on();
+  }
+  private on() { return !!(this.config.enabled && this.config.account && this.config.recipient) && !this.busy; }
+  private save(config: Config, action: string) { this.config = config; this.store.transaction(() => { this.store.db.prepare("INSERT INTO settings(key,value) VALUES('backup-config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(config)); this.store.decision("owner", "backup", action, { account: config.account, enabled: !!config.enabled }); }); }
+  view() { const { state, last, error } = this.nightly.health(); return { enabled: !!this.config.enabled, ready: !!(this.config.account && this.config.recipient), account: this.config.account || "", state: this.config.enabled ? state : "off", last, ...(this.config.enabled && error ? { error } : {}) }; }
+  health() { const { state, last } = this.view(); return { state, last }; }
+  /** Proves the whole round trip with a new key before anything is saved. */
+  async setup(account: unknown): Promise<string> {
+    if (this.busy) throw new BackupError("A backup is already being set up."); if (typeof account !== "string") throw new BackupError("Enter a storage account name.");
+    this.busy = true; const dir = await mkdtemp(join(tmpdir(), "thea-restore-"));
+    try {
+      const name = account.trim().toLowerCase(), vault = this.vault(name), key = await generateX25519Identity(), recipient = await identityToRecipient(key), made = await backUp(this.source, vault, recipient);
+      await unpack(await decrypt(await vault.get(made.name), key), join(dir, "check"));
+      this.save({ account: name, recipient, enabled: true }, "backup_set_up"); this.nightly.succeeded(); return key;
+    } finally { this.busy = false; await rm(dir, { recursive: true, force: true }); }
+  }
+  turn(on: unknown) {
+    if (typeof on !== "boolean") throw new BackupError("Expected on or off."); if (on && !(this.config.account && this.config.recipient)) throw new BackupError("Set up a storage account first.");
+    this.save({ ...this.config, enabled: on }, on ? "backup_on" : "backup_off"); if (on) void this.nightly.tick();
+  }
+  async now() { if (!this.on()) throw new BackupError("Backups are off."); await this.nightly.runNow(); }
 }

@@ -10,7 +10,7 @@ import {Evolution,type EvolutionOptions} from "@thea/tools";
 import { Approvals } from "@thea/policy";
 import { Tunnel, type TunnelOptions } from "./tunnel.js";
 import { Settings, SettingError, type Appliers, type Live } from "./settings.js";
-import { NightlyBackup } from "@thea/backup";
+import { BackupError, Backups, type Source, type Vault } from "@thea/backup";
 import { Schedules, ScheduleError } from "@thea/schedule";
 import {WhatsAppService,WhatsAppError,baileysTransport,type TextTransport,type WhatsAppSettings} from "@thea/whatsapp";
 import { requestMode, type BrainPort, type ServerEvent, type Update } from "@thea/shared";
@@ -39,8 +39,8 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;tunnel?:TunnelOptions;makeBackup?:()=>Promise<unknown>;live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live)=>BrainPort }) {
-  if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.makeBackup||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live)=>BrainPort }) {
+  if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
   const streams = new Set<ServerResponse>();
@@ -103,7 +103,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   const voice = new VoiceService(store, options.transport, publish, options.leaseMs,brain,(stage,time)=>options.log?.(stage,String(time)),{...options.voicePolicy,...(settings?{get idleMs(){return settings.values().voiceIdleMinutes*60_000;}}:{}),localTime:()=>identity.localTime(),identity:()=>identity.view(),context:()=>JSON.stringify({jobs:jobs.list().filter(job=>!["done","cancelled"].includes(job.state)).slice(0,6).map(({title,state})=>({title,state})),latestDecision:supervisor?.health().lastSummary})});
   identity.changed=what=>voice.identityChanged(what);
   const snapshot = () => ({ releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
-  const nightly=options.makeBackup?new NightlyBackup(store,options.makeBackup,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
+  const from=options.backups,backups=from?new Backups(store,from.source,account=>from.vault(account,settings?.values().azureSignIn||"default"),from.defaults,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
   const tunnel=options.tunnel?new Tunnel(options.tunnel,event=>options.log?.(event,"tailscale")):undefined;
   let stopping = false;
   const server = createServer((req, res) => {
@@ -112,7 +112,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     void handle(req, res).catch(error => {
-      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError;
+      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError || error instanceof BackupError;
       options.log?.("request_failed", error instanceof VoiceError ? error.code : known ? "bad_request" : "internal");
       if (res.destroyed) return;
       if (res.headersSent) { res.end(); return; }
@@ -122,7 +122,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   });
   if(tunnel)server.once("listening",()=>tunnel.start((server.address() as AddressInfo).port));
   if(!options.trial)server.once("listening",()=>schedules.start());
-  if(nightly)server.once("listening",()=>nightly.start());
+  if(backups)server.once("listening",()=>backups.nightly.start());
   if(evolution)server.once("listening",()=>evolution.start());
   if(whatsapp)server.once("listening",()=>{void whatsapp.start();});
   if(dispatcher)server.once("listening",()=>dispatcher.start());
@@ -167,7 +167,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       res.setHeader("Set-Cookie", `thea_client=${owner}; Path=/; HttpOnly; SameSite=Strict${origin.startsWith("https:") ? "; Secure" : ""}`);
       json(res, 200, { csrf: client.csrf, snapshot: snapshot(), cursor: store.lastEventId() }); return;
     }
-    if (path === "/health" && req.method === "GET") { json(res, brain?.health().state==="error"?503:200, { ok: !brain || brain.health().state!=="error", phase: evolution?8:options.voicePolicy?6:dispatcher?4:jobs.board?3:brain?2:1, trial:!!options.trial,releaseId:options.releaseId,evolution:evolution?.health(),voice: voice.status.state, brain: brain?.health() || "not-connected", board:{configured:!!jobs.board,error:jobs.lastError}, workers:{enabled:!!dispatcher?.enabled(),paused:jobs.paused(),active:jobs.runs().length,model:dispatcher?.model()},autonomy:supervisor?.health(),announcements:voice.announcements.health(),whatsapp:whatsapp?.health()||{enabled:false,state:"off"},tailscale:tunnel?.health()||{state:"off"},backup:nightly?.health()||{state:"off"} }); return; }
+    if (path === "/health" && req.method === "GET") { json(res, brain?.health().state==="error"?503:200, { ok: !brain || brain.health().state!=="error", phase: evolution?8:options.voicePolicy?6:dispatcher?4:jobs.board?3:brain?2:1, trial:!!options.trial,releaseId:options.releaseId,evolution:evolution?.health(),voice: voice.status.state, brain: brain?.health() || "not-connected", board:{configured:!!jobs.board,error:jobs.lastError}, workers:{enabled:!!dispatcher?.enabled(),paused:jobs.paused(),active:jobs.runs().length,model:dispatcher?.model()},autonomy:supervisor?.health(),announcements:voice.announcements.health(),whatsapp:whatsapp?.health()||{enabled:false,state:"off"},tailscale:tunnel?.health()||{state:"off"},backup:backups?.health()||{state:"off"} }); return; }
     if (path.startsWith("/api/")) {
       const client = owner && clients.get(owner);
       if (!client) throw new HttpError(401, "Reconnect to Thea.");
@@ -215,6 +215,14 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       const release=path.match(new RegExp("^/api/releases/([a-f0-9-]+)/approve$"));
       if(req.method==="POST"&&release){if(!evolution)throw new HttpError(503,"Self-updates are not configured.");const data=await body(req);try{json(res,200,evolution.approve(release[1]!,String(data.commit||""),"Approved the reviewed candidate in the Mac app.","owner"));}catch{throw new HttpError(409,"The update changed, is untested or the supervisor is unavailable.");}return;}
       if(path==="/api/settings"&&(req.method==="GET"||req.method==="POST")){if(!settings)throw new HttpError(503,"Settings are not available on this server.");if(req.method==="POST")await settings.update(await body(req));json(res,200,await settings.view());return;}
+      if(path.startsWith("/api/backup")){
+        if(!backups)throw new HttpError(503,"Backups are not available on this server.");
+        if(req.method==="GET"&&path==="/api/backup"){json(res,200,backups.view());return;}
+        if(req.method==="POST"&&path==="/api/backup"){backups.turn((await body(req)).enabled);json(res,200,backups.view());return;}
+        // The only time the recovery key leaves the server, and it is not kept here.
+        if(req.method==="POST"&&path==="/api/backup/setup"){const key=await backups.setup((await body(req)).account);json(res,200,{...backups.view(),key});return;}
+        if(req.method==="POST"&&path==="/api/backup/now"){await backups.now();json(res,200,backups.view());return;}
+      }
       if(req.method==="GET"&&path==="/api/reminders"){json(res,200,{timezone:identity.view().timezone,reminders:schedules.list()});return;}
       if(req.method==="POST"&&path==="/api/reminders/cancel"){schedules.cancel((await body(req)).id,"owner");json(res,200,{ok:true});return;}
       if(req.method==="GET"&&path==="/api/tailscale"){json(res,200,tunnel?.status()||{state:"off"});return;}
@@ -273,7 +281,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     throw new HttpError(404, "Not found.");
   }
   return { server, store, settings, identity, schedules, tunnel, voice, jobs, dispatcher, supervisor, whatsapp, evolution, async close() {
-    stopping = true; schedules.close(); await nightly?.close(); await tunnel?.close(); evolution?.close(); await supervisor?.close(); await dispatcher?.close(); await whatsapp?.close(); await voice.shutdown(); await brain?.shutdown(); await jobs.close();
+    stopping = true; schedules.close(); await backups?.nightly.close(); await tunnel?.close(); evolution?.close(); await supervisor?.close(); await dispatcher?.close(); await whatsapp?.close(); await voice.shutdown(); await brain?.shutdown(); await jobs.close();
     if(proxy)await new Promise<void>(yes=>{proxy.close(()=>yes());proxy.closeAllConnections();});
     for (const stream of streams) stream.end();
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });

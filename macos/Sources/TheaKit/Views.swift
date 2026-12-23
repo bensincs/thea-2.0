@@ -106,8 +106,8 @@ struct JobRow: View {
                 HStack(alignment: .top, spacing: 9) {
                     Circle().fill(color).frame(width: 7, height: 7).padding(.top, 4)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(job.title).font(.system(size: 12, weight: .medium)).lineLimit(open ? nil : 1)
-                        Text((job.state == "failed" ? "Failed · " : job.state == "cancelled" ? "Cancelled · " : "") + job.update).font(.caption).foregroundStyle(.secondary).lineLimit(open ? nil : 1)
+                        Text(job.title).font(.system(size: compact ? 12 : 13, weight: .medium)).lineLimit(open ? nil : 1)
+                        Text((job.state == "failed" ? "Failed · " : job.state == "cancelled" ? "Cancelled · " : "") + (open ? job.update : job.outline)).font(.caption).foregroundStyle(.secondary).lineLimit(open ? nil : 1)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 9)).foregroundStyle(.tertiary).padding(.top, 4)
@@ -124,13 +124,13 @@ struct JobRow: View {
                         HStack { TextField("Your answer", text: $answer).textFieldStyle(.roundedBorder).onSubmit(send); Button("Send", action: send).disabled(answer.trimmingCharacters(in: .whitespaces).isEmpty) }
                     }
                     HStack {
-                        if job.canApprove { Button("Approve") { model.act(on: job, "approve") }.buttonStyle(.borderedProminent).tint(violet.opacity(0.6)) }
+                        if job.canApprove { Button("Approve") { model.act(on: job, "approve") }.buttonStyle(.borderedProminent) }
                         if job.state == "failed" { Button("Retry") { model.act(on: job, "retry") } }
                         if !job.isFinished { Button("Cancel job", role: .destructive) { model.act(on: job, "cancel") } }
                     }.controlSize(.small).disabled(!model.online)
                 }.padding(.leading, 16)
             }
-        }.padding(10).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+        }.padding(compact ? 10 : 0).background(.white.opacity(compact ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 10))
     }
     private func send() { guard !answer.trimmingCharacters(in: .whitespaces).isEmpty else { return }; model.act(on: job, "answer", answer: answer); answer = "" }
     private func detail(_ title: String, _ text: String) -> some View {
@@ -158,30 +158,30 @@ struct DevicesPage: View {
     var body: some View {
         if let error = audio.error { Text(error).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
         VStack(alignment: .leading, spacing: 12) {
-            Text("Thea's microphone and speaker").font(.system(size: 13, weight: .medium))
-            Picker("Thea hears", selection: $audio.microphone) { Text("Same as Mac").tag(""); ForEach(audio.microphones) { Text($0.name).tag($0.id) } }
+            Text("Thea's microphone and speaker").font(.system(size: 14, weight: .semibold))
+            FormRow("She hears") { Picker("", selection: $audio.microphone) { Text("Same as Mac").tag(""); ForEach(audio.microphones) { Text($0.name).tag($0.id) } }.labelsHidden() }
             if audio.running { level(audio.microphoneLevel) }
-            Picker("Thea speaks on", selection: $audio.speaker) { Text("Same as Mac").tag(""); ForEach(audio.speakers) { Text($0.name).tag($0.id) } }
+            FormRow("She speaks on") { Picker("", selection: $audio.speaker) { Text("Same as Mac").tag(""); ForEach(audio.speakers) { Text($0.name).tag($0.id) } }.labelsHidden() }
             if audio.waitsForNextCall { Text("This starts with your next call to Thea.").font(.caption).foregroundStyle(.orange) }
-        }.font(.system(size: 12)).card()
+        }.font(.system(size: 13)).card()
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: Binding(get: { audio.enabled && audio.installed }, set: { audio.setVirtualDevices($0) })) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Use Thea in other apps").font(.system(size: 13, weight: .medium))
-                    Text(explanation).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("Use Thea in other apps").font(.system(size: 14, weight: .semibold))
+                    Text(explanation).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.disabled(busy)
-            if busy { Text("End your call with Thea to change this.").font(.caption).foregroundStyle(.secondary) }
+            if busy { Text("End your call with Thea to change this.").font(.system(size: 12)).foregroundStyle(.secondary) }
             if audio.enabled, audio.installed {
                 row("Thea Mic", "your microphone + Thea's voice"); row("Thea Speaker", "your speaker + Thea hears it")
                 if audio.running { level(audio.meetingLevel) }
                 Divider().opacity(0.5)
-                Toggle("Others hear Thea (⌃⌥M)", isOn: $audio.othersHearThea)
-                Toggle("Thea hears the other app", isOn: $audio.theaHearsMeeting)
+                SwitchRow("Others hear Thea (⌃⌥M)", $audio.othersHearThea)
+                SwitchRow("Thea hears the other app", $audio.theaHearsMeeting)
                 Text(model.meeting || !audio.usedByApp ? "Meeting mode turns on by itself while another app uses these. Thea stays quiet unless someone says her name, and only your microphone can make her do things. Wear headphones: if the meeting reaches your microphone, she may not recognise you." : "Meeting mode is off, so anyone she can hear can give her instructions.").font(.caption).foregroundStyle(model.meeting || !audio.usedByApp ? Color.secondary : .orange).fixedSize(horizontal: false, vertical: true)
             }
             if audio.installed { Button("Remove Thea's devices from this Mac") { audio.uninstall() }.buttonStyle(.link).font(.caption).disabled(busy) }
-        }.toggleStyle(.switch).font(.system(size: 12)).card()
+        }.toggleStyle(.switch).font(.system(size: 13)).card()
     }
     private var explanation: String {
         if !audio.installed { return "Adds Thea Mic and Thea Speaker, which you can choose in Teams, Zoom and others. Needs your Mac password, and sound stops for a moment." }
@@ -198,159 +198,42 @@ struct CameraCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) { Text(title).font(.system(size: 13, weight: .medium)); Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                VStack(alignment: .leading, spacing: 3) { Text(title).font(.system(size: 14, weight: .semibold)); Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 Spacer()
                 if TheaCamera.included { Button(camera.installing ? "Waiting…" : camera.installed ? "Remove" : "Install camera") { if camera.installed { camera.uninstall() } else { camera.install() } }.disabled(camera.installing) }
             }
             if let error = camera.error { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-            Picker("Your webcam", selection: $camera.selected) { Text("Same as Mac").tag(""); ForEach(camera.cameras, id: \.id) { Text($0.name).tag($0.id) } }
-            Toggle("Preview", isOn: $camera.previewing).toggleStyle(.switch)
+            FormRow("Your webcam") { Picker("", selection: $camera.selected) { Text("Same as Mac").tag(""); ForEach(camera.cameras, id: \.id) { Text($0.name).tag($0.id) } }.labelsHidden() }
+            SwitchRow("Preview", $camera.previewing)
             if camera.previewing {
                 CameraPicture(camera: camera).clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay { GeometryReader { space in Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { drag in guard camera.placement.inRoom else { return }; camera.placement.x = drag.location.x / space.size.width; camera.placement.y = drag.location.y / space.size.height; camera.placement = camera.placement.valid }) } }
-                Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Toggle("Stand her in the room", isOn: $camera.placement.inRoom).toggleStyle(.switch)
+        }.font(.system(size: 13)).card().onAppear { camera.refresh() }.onDisappear { camera.previewing = false }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Her place in the picture").font(.system(size: 14, weight: .semibold))
+            SwitchRow("Stand her in the room", $camera.placement.inRoom)
             if camera.placement.inRoom {
-                HStack { Button(camera.fitting ? "Looking…" : "Auto fit to room") { camera.fitToRoom() }.buttonStyle(.borderedProminent).tint(violet.opacity(0.6)).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.placement = Placement() }.controlSize(.small) }
-                if let note = camera.fitNote { Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                HStack { Button(camera.fitting ? "Looking…" : "Auto fit to room") { camera.fitToRoom() }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.placement = Placement() }.controlSize(.small) }
+                if let note = camera.fitNote { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 row("Size", $camera.placement.height, 0.25...1, "Small", "Tall")
                 row("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
-                Toggle("Light from the room", isOn: Binding(get: { camera.placement.lamp == nil }, set: { camera.placement.lamp = $0 ? nil : Placement.Lamp(around: -60, high: 45) })).toggleStyle(.switch)
+                SwitchRow("Light from the room", Binding(get: { camera.placement.lamp == nil }, set: { camera.placement.lamp = $0 ? nil : Placement.Lamp(around: -60, high: 45) }))
                 if camera.placement.lamp != nil {
                     row("Light from", Binding(get: { camera.placement.lamp?.around ?? 0 }, set: { camera.placement.lamp?.around = $0 }), -180...180, "Behind", "Behind")
                     row("Light height", Binding(get: { camera.placement.lamp?.high ?? 45 }, set: { camera.placement.lamp?.high = $0 }), 12...85, "Low", "Overhead")
                 }
                 row("Shadow", $camera.placement.shadow, 0...1, "Faint", "Strong")
-                Toggle("Let people pass in front of her", isOn: $camera.placement.behindPeople).toggleStyle(.switch)
+                SwitchRow("Let people pass in front of her", $camera.placement.behindPeople)
             }
-        }.font(.system(size: 12)).card().onAppear { camera.refresh() }.onDisappear { camera.previewing = false }
+        }.font(.system(size: 13)).card()
     }
     private func row(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ low: String, _ high: String) -> some View {
         HStack { Text(title).frame(width: 92, alignment: .leading); Text(low).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 60, alignment: .trailing); Slider(value: value, in: range).accessibilityLabel(title); Text(high).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 52, alignment: .leading) }
     }
     private var title: String { camera.watched ? "Thea Camera is in use" : camera.installed ? "Thea Camera is installed" : "Thea Camera is not installed" }
     private var detail: String { camera.installed ? "Choose Thea Camera in the other app's video settings. Your webcam turns on only while an app is using it." : TheaCamera.included ? "Adds a webcam showing you, with Thea in the corner." : "This build needs an Apple developer signature before the camera can be installed." }
-}
-
-struct TailscaleCard: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var tailnet: Tailnet
-    @Environment(\.openURL) private var openURL
-    @State private var opened: String?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) { Text("Built-in Tailscale").font(.system(size: 13, weight: .medium)); Text(tailnet.wanted ? tailnet.explain(searching: model.searching) : "Reach Thea from anywhere. This Mac does not need Tailscale itself.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                Spacer()
-                if !tailnet.wanted { Button("Sign in") { opened = nil; model.signInToTailscale() } }
-                else { if let url = tailnet.status.url.flatMap(URL.init) { Button("Open sign-in page") { openURL(url) } }; Button(tailnet.running ? "Sign out" : "Cancel") { Task { await tailnet.signOut() } } }
-            }
-            if tailnet.running, tailnet.status.servers?.isEmpty != false { Text("No Thea server is on this network yet.").font(.caption).foregroundStyle(.orange) }
-        }.font(.system(size: 12)).card()
-        .onChange(of: tailnet.status.url) { if let url = tailnet.status.url, url != opened, let page = URL(string: url) { opened = url; openURL(page) } }
-    }
-}
-
-/// Settings kept by the server, so they are the same from every Mac.
-struct ServerConfigCards: View {
-    @ObservedObject var model: AppModel
-    @State private var draft: ServerConfig.Values?
-    @State private var saving: String?
-    @State private var notes: [String: (text: String, good: Bool)] = [:]
-    private static let signIns = ["azure-cli": "Azure CLI login", "managed-identity": "Managed identity", "default": "Automatic"]
-    var body: some View {
-        Group {
-            if let config = model.config, let draft = Binding($draft) { cards(config, draft) }
-            else if model.online { Text("Loading Thea's own settings…").font(.caption).foregroundStyle(.secondary) }
-        }
-        .onAppear { if draft == nil { draft = model.config?.values } }
-        .task(id: model.online) { await model.loadConfig(); if draft == nil { draft = model.config?.values } }
-        .onChange(of: model.server) { draft = nil; notes = [:] }
-        .onChange(of: model.config) { before, now in if draft == nil || draft == before?.values { draft = now?.values } }
-    }
-    @ViewBuilder private func cards(_ config: ServerConfig, _ draft: Binding<ServerConfig.Values>) -> some View {
-        let now = config.values, d = draft.wrappedValue
-        Text("Thea herself").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 8)
-        card("Voice", "The Microsoft Foundry resource she talks through. Changes are tested first and used from the next call.", key: "voice", changed: d.foundryEndpoint != now.foundryEndpoint || d.voiceModel != now.voiceModel || d.azureSignIn != now.azureSignIn || d.voiceIdleMinutes != now.voiceIdleMinutes,
-             save: ["foundryEndpoint": d.foundryEndpoint, "voiceModel": d.voiceModel, "azureSignIn": d.azureSignIn, "voiceIdleMinutes": d.voiceIdleMinutes]) {
-            row("Foundry address") { TextField("https://my-resource.openai.azure.com", text: draft.foundryEndpoint).textFieldStyle(.roundedBorder) }
-            row("Voice model") { TextField("gpt-live-1.2", text: draft.voiceModel).textFieldStyle(.roundedBorder) }
-            row("Azure sign-in") { Picker("", selection: draft.azureSignIn) { ForEach(config.signIns, id: \.self) { Text(Self.signIns[$0] ?? $0).tag($0) } }.labelsHidden() }
-            row("Hang up after") { Stepper("\(d.voiceIdleMinutes) minute\(d.voiceIdleMinutes == 1 ? "" : "s") of silence", value: draft.voiceIdleMinutes, in: 1...30) }
-        }
-        card("Brain", "The model that thinks and acts for her, through GitHub Copilot. Changing it takes a few seconds and keeps the conversation.", key: "brain", changed: d.brainModel != now.brainModel || d.brainThinking != now.brainThinking, save: ["brainModel": d.brainModel, "brainThinking": d.brainThinking]) {
-            row("Model") { models(config, draft.brainModel) }
-            row("Thinking") { thinking(config, draft.brainThinking) }
-        }
-        card("Workers", "They do longer jobs in the background. Changes apply to new jobs.", key: "workers", changed: d.workersEnabled != now.workersEnabled || d.workerModel != now.workerModel || d.workerThinking != now.workerThinking || d.workerLimit != now.workerLimit || d.autonomyEnabled != now.autonomyEnabled || d.autonomyPerHour != now.autonomyPerHour,
-             save: ["workersEnabled": d.workersEnabled, "workerModel": d.workerModel, "workerThinking": d.workerThinking, "workerLimit": d.workerLimit, "autonomyEnabled": d.autonomyEnabled, "autonomyPerHour": d.autonomyPerHour].filter { !($0.key == "workerModel" && d.workerModel.isEmpty) }) {
-            Toggle("Use workers", isOn: draft.workersEnabled).toggleStyle(.switch)
-            row("Model") { models(config, draft.workerModel) }
-            row("Thinking") { thinking(config, draft.workerThinking) }
-            row("At once") { Stepper("\(d.workerLimit)", value: draft.workerLimit, in: 1...4) }
-            Toggle("Let her follow up on jobs by herself", isOn: draft.autonomyEnabled).toggleStyle(.switch)
-            if d.autonomyEnabled { row("At most") { Stepper("\(d.autonomyPerHour) times an hour", value: draft.autonomyPerHour, in: 10...1000, step: 10) } }
-        }
-    }
-    private func card<Content: View>(_ title: String, _ detail: String, key: String, changed: Bool, save: [String: Any], @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .medium)); Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            content()
-            HStack {
-                if let note = notes[key], !changed || !note.good { Text(note.text).font(.caption).foregroundStyle(note.good ? .green : .orange).fixedSize(horizontal: false, vertical: true) }
-                Spacer()
-                if changed, saving == nil { Button("Undo") { draft = model.config?.values; notes[key] = nil } }
-                Button(saving == key ? "Testing…" : "Save") { send(save, key) }.disabled(!changed || saving != nil)
-            }
-        }.font(.system(size: 12)).card()
-    }
-    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View { HStack { Text(title).frame(width: 110, alignment: .leading); content().accessibilityLabel(title); Spacer(minLength: 0) } }
-    /// Keeps a model that is no longer offered visible, and allows typing if the list is unavailable.
-    @ViewBuilder private func models(_ config: ServerConfig, _ value: Binding<String>) -> some View {
-        if config.models.isEmpty { TextField("Model", text: value).textFieldStyle(.roundedBorder) }
-        else { Picker("", selection: value) { if !config.models.contains(value.wrappedValue) { Text(value.wrappedValue.isEmpty ? "Choose…" : value.wrappedValue + " (unavailable)").tag(value.wrappedValue) }; ForEach(config.models, id: \.self) { Text($0).tag($0) } }.labelsHidden() }
-    }
-    private func thinking(_ config: ServerConfig, _ value: Binding<String>) -> some View { Picker("", selection: value) { ForEach(config.thinking, id: \.self) { Text($0 == "xhigh" ? "Extra high" : $0.capitalized).tag($0) } }.labelsHidden() }
-    private func send(_ body: [String: Any], _ key: String) {
-        saving = key; notes[key] = nil
-        Task { let problem = await model.configure(body); notes[key] = problem.map { ($0, false) } ?? ("Saved and working.", true); saving = nil }
-    }
-}
-
-struct SettingsPage: View {
-    @ObservedObject var model: AppModel
-    @State private var address = ""
-    @State private var problem: String?
-    @State private var checking = false
-    @AppStorage("animate") private var animate = true
-    @AppStorage(FloatingThea.shownKey) private var floating = false
-    @AppStorage(FloatingThea.sizeKey) private var floatingSize = FloatingThea.defaultSize
-    var body: some View {
-        TailscaleCard(model: model, tailnet: model.tailnet)
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Thea server").font(.system(size: 13, weight: .medium))
-            HStack {
-                TextField("127.0.0.1:4310", text: $address).textFieldStyle(.roundedBorder).onSubmit(save).accessibilityLabel("Server address")
-                Button(checking ? "Checking…" : "Connect", action: save).disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("Use default") { address = API.defaultBase.absoluteString; save() }.disabled(checking || model.server == API.defaultBase)
-            }
-            HStack(spacing: 6) { Circle().fill(model.online ? .green : .gray).frame(width: 6, height: 6); Text("\(model.online ? "Connected to" : "Trying") \(model.server.absoluteString)").font(.caption).foregroundStyle(.secondary) }
-            if let problem { Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-            Text("Signing in to Tailscale fills this in for you. Connecting ends any call with Thea.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.font(.system(size: 12)).card().onAppear { address = model.server.absoluteString }.onChange(of: model.server) { address = model.server.absoluteString }
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: $floating) { VStack(alignment: .leading, spacing: 2) { Text("Show Thea on screen").font(.system(size: 13, weight: .medium)); Text("She floats above your windows. Click her to talk or mute, drag to move, right-click for more. She also appears if you share your whole screen.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
-            if floating { HStack { Text("Size").font(.system(size: 12)); Slider(value: $floatingSize, in: 90...420) } }
-        }.card()
-        Toggle(isOn: $animate) { VStack(alignment: .leading, spacing: 2) { Text("Animate Thea").font(.system(size: 13, weight: .medium)); Text("Moves her in the menu and on screen even when your Mac is set to reduce motion.").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).card()
-        ServerConfigCards(model: model)
-    }
-    private func save() {
-        guard !checking else { return }
-        checking = true; problem = nil
-        Task { do { try await model.use(server: try Server.parse(address)); address = model.server.absoluteString } catch { problem = error.localizedDescription }; checking = false }
-    }
 }
 
 /// Everything she knows about her owner, in plain sight and easy to remove.
@@ -370,29 +253,29 @@ struct MemoryPage: View {
     }
     @ViewBuilder private func content(_ identity: Identity) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("What should she call you?").font(.system(size: 13, weight: .medium))
+            Text("What should she call you?").font(.system(size: 14, weight: .semibold))
             HStack { TextField("Your name", text: $name).textFieldStyle(.roundedBorder).onSubmit(saveName).accessibilityLabel("Your name"); Button("Save", action: saveName).disabled(busy || trimmed(name).isEmpty || trimmed(name) == identity.name) }
-            if identity.name == nil { Text("She does not know you yet. You can also just tell her.").font(.caption).foregroundStyle(.secondary) }
-        }.font(.system(size: 12)).card()
+            if identity.name == nil { Text("She does not know you yet. You can also just tell her.").font(.system(size: 12)).foregroundStyle(.secondary) }
+        }.font(.system(size: 13)).card()
         VStack(alignment: .leading, spacing: 10) {
-            Text("What she remembers").font(.system(size: 13, weight: .medium))
-            Text("She saves lasting things you tell her. Forgetting one takes it out of her notes, but not out of past conversations.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("What she remembers").font(.system(size: 14, weight: .semibold))
+            Text("She saves lasting things you tell her. Forgetting one takes it out of her notes, but not out of past conversations.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if identity.memories.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
             ForEach(Self.groups, id: \.0) { kind, title in
                 let items = identity.memories.filter { $0.kind == kind }.reversed()
                 if !items.isEmpty {
-                    Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(violet).padding(.top, 4)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(violet).padding(.top, 4)
                     ForEach(Array(items)) { item in HStack(alignment: .top) { Text(item.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true); Spacer(); Button("Forget") { send(["forget": item.id], to: "/api/memories") }.controlSize(.small).disabled(busy).accessibilityLabel("Forget: \(item.text)") } }
                 }
             }
             HStack { TextField("Tell her something to remember", text: $fact).textFieldStyle(.roundedBorder).onSubmit(saveFact); Button("Remember", action: saveFact).disabled(busy || trimmed(fact).isEmpty) }.padding(.top, 4)
-        }.font(.system(size: 12)).card()
+        }.font(.system(size: 13)).card()
         VStack(alignment: .leading, spacing: 10) {
-            Text("Her soul").font(.system(size: 13, weight: .medium))
-            Text("Her personality and how she talks. It cannot change what she is allowed to do.").font(.caption).foregroundStyle(.secondary)
+            Text("Her soul").font(.system(size: 14, weight: .semibold))
+            Text("Her personality and how she talks. It cannot change what she is allowed to do.").font(.system(size: 12)).foregroundStyle(.secondary)
             TextEditor(text: $soul).font(.system(size: 12)).scrollContentBackground(.hidden).padding(8).frame(minHeight: 130).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).accessibilityLabel("Her soul")
             HStack { Button("Save") { send(["soul": soul], to: "/api/identity") }.disabled(busy || soul == identity.soul || trimmed(soul).isEmpty || soul.count > 4000); Spacer(); if identity.custom == true { Button("Use the original") { send(["soul": ""], to: "/api/identity") }.disabled(busy) } }
-        }.font(.system(size: 12)).card()
+        }.font(.system(size: 13)).card()
     }
     private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func load() {
@@ -414,11 +297,11 @@ struct WhatsAppPage: View {
     private var status: WhatsAppStatus? { model.whatsapp }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { status?.enabled == true }, set: { change(["enabled": $0]) })) { VStack(alignment: .leading, spacing: 2) { Text("Message Thea on WhatsApp").font(.system(size: 13, weight: .medium)); Text(summary).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(busy || status == nil)
+            Toggle(isOn: Binding(get: { status?.enabled == true }, set: { change(["enabled": $0]) })) { VStack(alignment: .leading, spacing: 2) { Text("Message Thea on WhatsApp").font(.system(size: 14, weight: .semibold)); Text(summary).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).disabled(busy || status == nil)
             if status?.enabled == true, status?.state != "connected" {
                 if status?.state == "error" { Button("Pair again") { change([:], path: "/api/whatsapp/unlink") }.disabled(busy) }
                 else {
-                    Toggle("Show pairing code", isOn: $model.pairing)
+                    SwitchRow("Show pairing code", $model.pairing)
                     if model.pairing {
                         if let data = status?.qr?.split(separator: ",").last.flatMap({ Data(base64Encoded: String($0)) }), let image = NSImage(data: data) { Image(nsImage: image).interpolation(.none).resizable().frame(width: 240, height: 240); Text("On the phone Thea will use: WhatsApp → Linked devices → Link a device. Keep this code private.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                         else { Text("Waiting for a fresh code…").foregroundStyle(.secondary) }
@@ -427,16 +310,16 @@ struct WhatsAppPage: View {
             }
             if status?.state == "connected" { Button("Unlink this WhatsApp…") { unlinking = true }.controlSize(.small).disabled(busy) }
             if let count = status?.uncertain, count > 0 { Text("\(count) messages have an uncertain outcome. Check before repeating them.").foregroundStyle(.orange) }
-        }.font(.system(size: 12)).card()
+        }.font(.system(size: 13)).card()
         .confirmationDialog("Unlink this WhatsApp?", isPresented: $unlinking) { Button("Unlink", role: .destructive) { change([:], path: "/api/whatsapp/unlink") } } message: { Text("Thea stops receiving messages until you scan a new code. Allowed numbers are kept.") }
         if let allow = status?.allow {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Who can message her").font(.system(size: 13, weight: .medium))
+                Text("Who can message her").font(.system(size: 14, weight: .semibold))
                 Text("Anyone listed here can tell Thea to do anything, including running commands on her server. Everyone else is ignored.").font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 ForEach(allow, id: \.self) { item in HStack { Text("+" + item).monospacedDigit().textSelection(.enabled); Spacer(); Button("Remove") { change(["remove": item]) }.controlSize(.small).disabled(busy).accessibilityLabel("Remove +\(item)") } }
                 if allow.isEmpty { Text("Nobody yet. Only the linked phone's own “Message yourself” chat works.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 HStack { TextField("+44 7700 900123", text: $number).textFieldStyle(.roundedBorder).onSubmit(add).accessibilityLabel("Phone number to allow"); Button("Add", action: add).disabled(busy || number.trimmingCharacters(in: .whitespaces).isEmpty) }
-            }.font(.system(size: 12)).card()
+            }.font(.system(size: 13)).card()
         }
     }
     private var summary: String {
@@ -454,76 +337,4 @@ struct WhatsAppPage: View {
     }
 }
 
-public struct MainWindow: View {
-    public enum Page: String, CaseIterable, Identifiable { case work = "Work", devices = "Devices", conversation = "Conversation", memory = "Memory", whatsapp = "WhatsApp", updates = "Self-updates", settings = "Settings"; public var id: Self { self } }
-    @ObservedObject var model: AppModel
-    @State private var page: Page
-    public init(model: AppModel, page: Page = .work) { self.model = model; _page = State(initialValue: page) }
-    public var body: some View {
-        VStack(spacing: 0) {
-            Picker("", selection: $page) { ForEach(Page.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(14)
-            Divider()
-            ScrollView { VStack(alignment: .leading, spacing: 14) { content }.frame(maxWidth: .infinity, alignment: .leading).padding(20) }
-            if let error = model.actionError { Text(error).font(.caption).foregroundStyle(.orange).padding(10) }
-        }.frame(minWidth: 560, minHeight: 460).background(ink).foregroundStyle(.white).preferredColorScheme(.dark)
-        .task { while !Task.isCancelled { await model.refresh(); try? await Task.sleep(for: .seconds(3)) } }
-        .onDisappear { model.pairing = false }
-    }
-    @ViewBuilder private var content: some View {
-        switch page {
-        case .work:
-            if let autonomy = model.autonomy, autonomy.enabled { autonomyCard(autonomy) }
-            ForEach(model.approvals) { item in
-                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 4) { Text("Review item").font(.caption).foregroundStyle(.orange); Text(item.action).font(.system(size: 12)) }; Spacer(); Button("Dismiss") { model.act("/api/approvals/\(item.id)/dismiss") }.controlSize(.small) }.card()
-            }
-            if let reminders = model.reminders?.reminders, !reminders.isEmpty {
-                Text("Reminders  \(reminders.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(reminders) { item in
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 3) { Text(item.text).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true); Text((item.cron == nil ? "" : "Repeats · next ") + item.when + (item.task == true ? " · she does this and tells you" : "")).font(.caption).foregroundStyle(.secondary) }
-                            Spacer()
-                            Button("Cancel") { model.act("/api/reminders/cancel", ["id": item.id]) }.controlSize(.small).accessibilityLabel("Cancel reminder: \(item.text)")
-                        }
-                    }
-                }.card()
-            }
-            if model.jobs.isEmpty { Text("No jobs yet. Ask Thea by voice or on WhatsApp.").foregroundStyle(.secondary) }
-            ForEach(Job.Column.allCases, id: \.self) { column in
-                let jobs = model.jobs.filter { $0.column == column }
-                if !jobs.isEmpty { Text("\(column.rawValue)  \(jobs.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary); ForEach(jobs) { JobRow(job: $0, model: model) } }
-            }
-        case .conversation:
-            if model.turns.isEmpty { Text("Your conversation will appear here.").foregroundStyle(.secondary) }
-            ForEach(model.turns) { turn in
-                HStack(alignment: .top, spacing: 12) { Text(turn.speaker == "user" ? "You" : "Thea").font(.system(size: 11, weight: .semibold)).foregroundStyle(turn.speaker == "user" ? .secondary : violet).frame(width: 38, alignment: .leading); Text(turn.text.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 12)).textSelection(.enabled) }
-            }
-        case .devices: DevicesPage(audio: model.audio, model: model); CameraCard(camera: model.camera)
-        case .settings: SettingsPage(model: model)
-        case .memory: MemoryPage(model: model)
-        case .whatsapp: WhatsAppPage(model: model)
-        case .updates:
-            HStack { Text("Thea's own changes, tested before release.").foregroundStyle(.secondary); Spacer(); Text(model.releases?.health?.supervised == true ? "Supervisor online" : "Supervisor offline").font(.caption).foregroundStyle(.secondary) }.font(.system(size: 12))
-            ForEach(model.releases?.updates.prefix(8) ?? []) { release($0) }
-        }
-    }
-    private func autonomyCard(_ autonomy: Autonomy) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack { Text(autonomy.paused ? "Autonomy is paused" : "Thea is working autonomously").font(.system(size: 13, weight: .medium)); Spacer(); Button(autonomy.paused ? "Resume" : "Pause") { model.act(autonomy.paused ? "/api/autonomy/resume" : "/api/autonomy/pause") }.controlSize(.small) }
-            if let error = autonomy.lastError { Text(error).font(.caption).foregroundStyle(.orange) }
-            if let summary = autonomy.lastSummary { Text(summary).font(.system(size: 11)).foregroundStyle(.secondary).textSelection(.enabled) }
-        }.card()
-    }
-    private func release(_ item: Release) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top) { Text(item.goal).font(.system(size: 12, weight: .medium)); Spacer(); Text(item.state.replacingOccurrences(of: "_", with: " ")).font(.caption).foregroundStyle(violet) }
-            Text((item.tests?.passed == true ? "Checks passed" : "Checks pending") + (item.trial?.passed == true ? " · Trial passed" : " · Trial pending") + (item.commit.map { " · " + $0.prefix(8) } ?? "")).font(.caption).foregroundStyle(.secondary)
-            if let text = item.error { Text(text).font(.caption).foregroundStyle(.orange) }
-            if let by = item.approvedBy { Text("Decision by \(by): \(item.reason ?? "")").font(.caption).foregroundStyle(.secondary) }
-            if let diff = item.diff { DisclosureGroup("Review change") { Text(diff).font(.system(size: 10, design: .monospaced)).textSelection(.enabled) }.font(.caption) }
-            if item.state == "ready" { Button("Release update") { model.act("/api/releases/\(item.id)/approve", ["commit": item.commit ?? ""]) }.controlSize(.small).disabled(model.releases?.health?.supervised != true) }
-        }.card()
-    }
-}
-private extension View { func card() -> some View { padding(13).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10)) } }
 #endif

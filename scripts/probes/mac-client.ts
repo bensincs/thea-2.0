@@ -9,6 +9,7 @@ main(async()=>{
   repos:{fixture:dir},voicePolicy:{rotateMs:75000},autonomy:{enabled:true,intervalMs:0},
   boardAdapter:{async list(){return tasks;},async create(job){const id=tasks.length+1;tasks.push({id,title:job.title,description:marker(job.id)+"\n"+job.prompt,project_id:1,done:false});return id;},async sync(){},column(){return undefined;}},
   transport:foundryTransport(required("THEA_FOUNDRY_ENDPOINT"),required("THEA_LIVE_DEPLOYMENT"),process.env.THEA_AZURE_CREDENTIAL||"azure-cli"),
+  backups:{source:{home:dir,dbPath:join(dir,"test.db")},defaults:{},vault:()=>{throw new Error("fixture");}},
   live:{defaults:{foundryEndpoint:"https://example.openai.azure.com",voiceModel:"gpt-live-1.2",azureSignIn:"azure-cli",voiceIdleMinutes:2,brainModel:"gpt-6-luna",brainThinking:"low",workersEnabled:true,workerModel:"gpt-6.1-sol",workerThinking:"high",workerLimit:2,autonomyEnabled:true,autonomyPerHour:120},async models(){return["gpt-6-luna","gpt-6.1-sol"];},async checkVoice(){}},
   brainFactory:()=>({async ask(request){if(request.source!=="event")console.log("BACKEND",JSON.stringify({meeting:request.meeting,text:request.text,turns:request.turns.map(turn=>turn.text)}));return{status:"answered",answer:/how many/i.test(request.text)?"Two of your jobs are running.":"The fixture backend received the request."};},async cancel(){},health:()=>({state:"ready",model:"fixture",thinking:"low",login:"verified"}),async shutdown(){}})});
  app.server.listen(4383,"127.0.0.1");await once(app.server,"listening");
@@ -17,7 +18,7 @@ main(async()=>{
  const ask=await make("Migrate the billing database","Move billing to the new schema.");app.jobs.claim();app.jobs.question(ask.id,"The staging copy is two days old. Refresh it first, or continue with it?");
  await make("Tidy the photo archive","Remove exact duplicates from the archive.");app.jobs.claim();
  app.store.turn("s","user","1","Can you get the billing migration going?",true);app.store.turn("s","assistant","1","It's started. The worker has a question about the staging copy, which I've put on your board.",true);
- app.identity.setName("Priya");app.identity.remember("Is vegetarian","owner");app.identity.remember("Prefers short answers without waffle","preference");app.identity.remember("Daughter Asha starts school in September","person");
+ app.identity.setTimezone("Asia/Dubai");app.schedules.add({text:"Call my sister",inMinutes:95});app.schedules.add({text:"Tell me how my jobs are going",cron:"0 8 * * 1-5",task:true});app.identity.setName("Priya");app.identity.remember("Is vegetarian","owner");app.identity.remember("Prefers short answers without waffle","preference");app.identity.remember("Daughter Asha starts school in September","person");
  // --elsewhere=iphone shows a call on another device without making one.
  const elsewhere=process.argv.find(value=>value.startsWith("--elsewhere="))?.slice(12);if(elsewhere)app.voice.status={state:"listening",session:"elsewhere",device:elsewhere as "mac"|"iphone"|"ipad"};
  console.log("Mac client fixture API on 4383");

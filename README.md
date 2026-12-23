@@ -353,10 +353,10 @@ own machine, so the devices they run on need not. The code is in `packages/tailn
 There is no Thea login: anyone on that network can use her. She is never made public,
 and connection logs are not sent to Tailscale.
 
-**Settings** points the app at any Thea server. Plain http is accepted only for
+**Server** points the app at any Thea server. Plain http is accepted only for
 this Mac. A port forward must use the same port at both ends.
 
-**Devices** chooses the microphone Thea hears and the speaker she talks on. Its
+**Sound** chooses the microphone Thea hears and the speaker she talks on. Its
 "Use Thea in other apps" switch installs `TheaAudio.driver` (source in `macos/Driver`), which adds
 Thea Mic and Thea Speaker. Thea Mic is your microphone plus Thea; Thea Speaker
 plays to your speaker and to Thea. The app does the mixing, so it must be running
@@ -383,8 +383,8 @@ webcam's estimated height and tilt, `RoomLight` takes light and reflections from
 the picture, and Apple's Vision framework finds people so they pass in front of
 her. All of it runs on the Mac. **Auto fit** (`RoomFinder`) reads the camera tilt from
 upright edges and picks clear floor; light can also be set by hand. Drag her in the
-Devices preview to move her.
-`TheaProbe room DIRECTORY PICTURE` tries it on a still. **Settings** can also float
+**Camera** page's preview to move her.
+`TheaProbe room DIRECTORY PICTURE` tries it on a still. **This Mac** can also float
 her above other windows.
 
 **Her look** lives in `Sources/TheaFigure`: one pose model and a Metal ray tracer
@@ -407,7 +407,7 @@ she reports back the same way; one interrupted by a restart is reported, never r
 
 Times use the owner's own clock, sent by whichever app connected last, so repeats follow
 them when they travel. WhatsApp reminders go to the first allowed number, except those
-set from another allowed number, which go back to that one. The Mac app's **Work** page
+set from another allowed number, which go back to that one. The Mac app's **Today** page
 lists and cancels them (`GET /api/reminders`, `POST /api/reminders/cancel`).
 `scripts/probes/reminders.ts --run` checks it with real voice and brain (paid).
 
@@ -416,9 +416,6 @@ opens the app and starts a call. If the call is on another device it offers to m
 
 ## Backups
 
-**Off for now.** The storage exists, but company policy blocks access to it from outside its
-own network. Once the server is on that network, run `yarn backup setup` to turn this on.
-
 Each night after 3:00 on the owner's clock, Thea backs up her database, settings, brain
 history and job board to Azure storage, encrypted on this machine first with
 [age](https://age-encryption.org). Only the owner's recovery key opens them; the server
@@ -426,10 +423,11 @@ never keeps it. Backups expire after 30 days. If three tries fail in a row she s
 WhatsApp. Her WhatsApp and Tailscale logins are left out: sign in again after a restore.
 
 1. `deploy/azure/deploy.sh apply` creates the storage (`backup.bicep`, part of `main.bicep`).
-2. `yarn backup setup STORAGE_ACCOUNT` makes a key, a first backup and a test restore,
-   then shows the key once. Restart Thea afterwards.
+2. On the Mac app's **Server** page, enter the storage account name and choose **Set up**.
+   Thea makes a key, a first backup and a test restore, and shows the key once. Nothing is
+   saved unless all of that works. She must be able to reach the storage over the network.
 
-`yarn backup now` and `yarn backup list` do what they say. To recover on a new machine,
+The same page turns backups on and off and runs one now (`/api/backup`). `yarn backup list` lists them. To recover on a new machine,
 sign in to Azure, put the key in a file, then run
 `yarn backup restore KEY_FILE EMPTY_FOLDER latest STORAGE_ACCOUNT`. With Thea stopped,
 move `thea/thea.db`, `thea/brain` and `thea/vikunja` into `.local/`, and `thea/env` to `.env`.
@@ -485,7 +483,7 @@ Baileys is unofficial and WhatsApp may restrict the linked account. Prefer a spa
 
 ## Settings
 
-Set these in the Mac app under **Settings → Thea herself**, or with `GET` and
+Set these on the Mac app's **Server** page, or with `GET` and
 `POST /api/settings`. They apply without a restart and are kept in the database:
 
 | Setting | Takes effect |
@@ -501,7 +499,7 @@ brain model that cannot start is dropped and the previous one comes back.
 
 `.env` supplies the starting values, and saved ones win; send `null` to go back. A new
 server can start with none of them and be set up in the app. Ports, folders, the job
-board, backups and the server's Tailscale name are still set in `.env` and need a restart.
+board and the server's Tailscale name are still set in `.env` and need a restart.
 
 ## Her owner, soul and memories
 

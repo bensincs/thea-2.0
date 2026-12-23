@@ -1,7 +1,7 @@
 import SwiftUI
 import TheaFigure
 
-let violet = Color(red: 0.76, green: 0.69, blue: 1), ink = Color(red: 0.07, green: 0.07, blue: 0.11)
+let violet = Color(red: 0.76, green: 0.69, blue: 1), ink = Color(red: 0.07, green: 0.07, blue: 0.11), accent = Color(red: 0.46, green: 0.36, blue: 0.85)
 
 /// How loudly Thea is speaking right now, 0...1. Separate from AppModel so it can change often.
 @MainActor public final class SpeechLevel: ObservableObject { @Published public internal(set) var value: Float = 0 }

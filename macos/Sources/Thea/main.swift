@@ -7,7 +7,7 @@ import SwiftUI
 import TheaKit
 import UserNotifications
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     private let model = AppModel()
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -55,15 +55,16 @@ import UserNotifications
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(); popover.contentViewController?.view.window?.makeKey()
     }
+    /// A closed window keeps nothing running.
+    func windowWillClose(_ notification: Notification) { guard notification.object as? NSWindow === window else { return }; window?.contentViewController = nil; window = nil }
     private func openWindow() {
         popover.performClose(nil)
         if window == nil {
-            let created = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-            created.title = "Thea"; created.isReleasedWhenClosed = false; created.appearance = NSAppearance(named: .darkAqua); created.center()
-            window = created
+            let created = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            created.title = "Thea"; created.titlebarAppearsTransparent = true; created.titleVisibility = .hidden; created.isReleasedWhenClosed = false; created.appearance = NSAppearance(named: .darkAqua); created.center()
+            created.contentViewController = NSHostingController(rootView: MainWindow(model: model)); created.setContentSize(NSSize(width: 920, height: 700)); created.center()
+            created.delegate = self; window = created
         }
-        window?.contentViewController = NSHostingController(rootView: MainWindow(model: model))
-        window?.setContentSize(NSSize(width: 660, height: 620))
         NSApp.activate(); window?.makeKeyAndOrderFront(nil)
     }
     /// Control-Option-T starts a call, then mutes and unmutes. Control-Option-M hides Thea from a meeting.

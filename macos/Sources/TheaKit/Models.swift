@@ -30,6 +30,11 @@ public struct Job: Decodable, Identifiable {
         default: .needsYou
         }
     }
+    /// One line that says what matters: the question, the result or the latest step.
+    public var outline: String {
+        let text = openQuestion?.text ?? (state == "failed" ? error : nil) ?? (state == "done" ? result : nil) ?? update
+        return text.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#*-• \t")) }.first { !$0.isEmpty } ?? update
+    }
     public var openQuestion: Question? { question?.answer == nil ? question : nil }
     public var canApprove: Bool { approvalRequired || openQuestion?.kind == "approval" }
     public var isFinished: Bool { state == "done" || state == "cancelled" }
@@ -42,6 +47,7 @@ public struct Release: Decodable, Identifiable {
     public let tests, trial: Check?
 }
 public struct Releases: Decodable { public struct Health: Decodable { public let supervised: Bool? }; public let health: Health?; public let updates: [Release] }
+public struct BackupStatus: Decodable, Equatable { public let enabled, ready: Bool; public let account, state: String; public let last: Double?; public let error: String? }
 /// What can be changed on the server while she runs.
 public struct ServerConfig: Decodable, Equatable {
     public struct Values: Decodable, Equatable {

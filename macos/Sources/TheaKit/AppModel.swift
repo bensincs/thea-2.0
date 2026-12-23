@@ -17,6 +17,7 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public internal(set) var identity: Identity?
     @Published public internal(set) var reminders: Reminders?
     @Published public internal(set) var config: ServerConfig?
+    @Published public internal(set) var backup: BackupStatus?
     @Published public internal(set) var state = VoiceState.off
     @Published public internal(set) var message: String?
     @Published public internal(set) var muted = false
@@ -168,7 +169,7 @@ public struct Notice: Equatable { public let title, body: String }
         await voice.stop()
         let old = loop; loop = nil; old?.cancel(); await old?.value
         api.point(to: url); server = url; defaults.set(url.absoluteString, forKey: Server.key)
-        call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; config = nil; pairing = false; actionError = nil
+        call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; config = nil; backup = nil; pairing = false; actionError = nil
         start()
     }
     /// A phone drops connections while it sleeps, so check at once when it wakes.
@@ -269,6 +270,13 @@ public struct Notice: Equatable { public let title, body: String }
         actionError = nil
         do { try await api.post(path, body); await refresh(); return true } catch { actionError = error.localizedDescription; return false }
     }
+    public func clearError() { if actionError != nil { actionError = nil } }
+    /// Returns the recovery key, which nothing else ever sees again.
+    public func setUpBackups(_ account: String) async throws -> String {
+        let reply = try await api.post("/api/backup/setup", ["account": account], timeout: 300); await refresh()
+        guard let key = reply["key"] as? String else { throw FeedError("The server did not return a recovery key.") }
+        return key
+    }
     public func loadConfig() async { if online, let value: ServerConfig = try? await api.get("/api/settings") { config = value } }
     /// Nil once the server has tried it and saved it; otherwise what was wrong.
     public func configure(_ change: [String: Any]) async -> String? {
@@ -278,6 +286,7 @@ public struct Notice: Equatable { public let title, body: String }
     public func refresh() async {
         guard online else { return }
         if let value: WhatsAppStatus = try? await api.get("/api/whatsapp" + (pairing ? "?pair=1" : "")) { whatsapp = value }
+        if let value: BackupStatus = try? await api.get("/api/backup"), value != backup { backup = value }
         if let value: Reminders = try? await api.get("/api/reminders"), value != reminders { reminders = value }
         if let value: Identity = try? await api.get("/api/identity"), value != identity { identity = value }
         if let value: Releases = try? await api.get("/api/releases") { releases = value }

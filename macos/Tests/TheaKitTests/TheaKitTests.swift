@@ -62,4 +62,9 @@ final class TheaKitTests: XCTestCase {
         model.online = true; model.receive(event("voice", #"{"state":"listening","session":"p","device":"mac"}"#))
         model.talkWhenReady(); try await Task.sleep(for: .milliseconds(80)); XCTAssertNil(model.voice.session); XCTAssertEqual(model.state, .off)
     }
+    func testTodaySaysWhatMattersFirst() {
+        guard case .job(let asking) = event("job", job("needs_you", question: "Which copy?")), case .job(let running) = event("job", job("running")) else { return XCTFail() }; XCTAssertEqual(asking.outline, "Which copy?"); XCTAssertEqual(running.outline, "Working")
+        XCTAssertEqual(TodayPage.greeting(9, name: "Priya"), "Good morning, Priya"); XCTAssertEqual(TodayPage.greeting(2, name: nil), "Still up?"); XCTAssertEqual(TodayPage.greeting(20, name: nil), "Good evening")
+        XCTAssertEqual(TodayPage.summary(waiting: 0, active: 0, next: nil), "Nothing needs you right now."); XCTAssertEqual(TodayPage.summary(waiting: 1, active: 2, next: "tomorrow"), "1 thing needs you · 2 jobs under way"); XCTAssertEqual(TodayPage.summary(waiting: 0, active: 0, next: "Thursday"), "Next reminder Thursday")
+    }
 }

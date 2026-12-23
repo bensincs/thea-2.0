@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { generateX25519Identity, identityToRecipient } from "age-encryption";
 import { Store } from "@thea/db";
-import { backUp, decrypt, NightlyBackup, unpack, Vault } from "./index.js";
+import { backUp, Backups, decrypt, NightlyBackup, unpack, Vault } from "./index.js";
 
 test("a backup is unreadable in storage, restores completely, and leaves the logins out", async () => {
   const home = await mkdtemp(join(tmpdir(), "thea-backup-")), dbPath = join(home, ".local/thea.db"), blobs = new Map<string, Uint8Array>();
@@ -38,4 +38,17 @@ test("once a night on the owner's clock, retrying hourly and speaking up once a 
     for (let i = 0; i < 6; i++) { await nightly.tick(); await nightly.tick(); now += hour; } assert.equal(made, 8); assert.equal(warnings.length, 1); assert.match(warnings[0]!, /last good one was 24 December 2026.*403/); assert.equal(nightly.health().state, "failing");
     works = true; await nightly.tick(); assert.equal(nightly.health().state, "ok");
   } finally { store.close(); }
+});
+test("set up from the app: proved before it is saved, and the key is handed over once", async () => {
+  const home = await mkdtemp(join(tmpdir(), "thea-backup-")); await mkdir(join(home, ".local")); const store = new Store(join(home, ".local/thea.db")), blobs = new Map<string, Uint8Array>(); let blocked = true;
+  const vault = (account: string) => new Vault(account, async () => "t", (async (url: string, init: RequestInit) => { if (blocked) return new Response("", { status: 403, headers: { "x-ms-error-code": "AuthorizationFailure" } }); const name = new URL(url).pathname; if (init.method === "PUT") { blobs.set(name, init.body as Uint8Array); return new Response("", { status: 201 }); } return new Response(blobs.get(name) as BodyInit); }) as typeof fetch);
+  const make = () => new Backups(store, { home, dbPath: join(home, ".local/thea.db") }, vault, {}, () => "UTC", () => {});
+  try {
+    const backups = make(); assert.deepEqual([backups.view().state, backups.view().ready], ["off", false]); assert.throws(() => backups.turn(true), /storage account first/);
+    await assert.rejects(backups.setup("mystore"), /refused this server's network/); assert.equal(make().view().ready, false, "nothing is saved when it does not work"); await assert.rejects(backups.setup("Not A Name!"), /3 to 24/);
+    blocked = false; const key = await backups.setup(" MyStore "); assert.match(key, /^AGE-SECRET-KEY-1/); assert.equal(backups.view().account, "mystore"); assert.equal(backups.view().state, "ok");
+    for (const table of ["settings", "decisions"]) assert.equal(JSON.stringify(store.db.prepare("SELECT * FROM " + table).all()).includes("SECRET-KEY"), false, "the key is never kept");
+    await new Promise(yes => setTimeout(yes, 1100)); await backups.now(); assert.equal(blobs.size, 2); await decrypt(blobs.get([...blobs.keys()][1]!)!, key);
+    blocked = true; await new Promise(yes => setTimeout(yes, 1100)); await assert.rejects(backups.now(), /network/); assert.equal(backups.view().state, "failing"); backups.turn(false); assert.equal(make().view().state, "off"); await assert.rejects(backups.now(), /off/);
+  } finally { store.close(); await rm(home, { recursive: true, force: true }); }
 });
