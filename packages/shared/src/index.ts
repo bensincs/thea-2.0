@@ -30,8 +30,11 @@ export interface Job { id:string;title:string;repo:string;cwd?:string;useWorktre
 export const jobColumn=(state:JobState):BoardColumn=>state==="ready"?"ready":state==="running"||state==="starting"?"running":state==="done"||state==="cancelled"?"done":"needs_you";
 export interface AutonomyHealth { enabled:boolean;paused:boolean;pending:number;uncertain:number;lastRun?:number;lastError?:string;lastSummary?:string;throttled?:boolean }
 export interface ReleaseView {id:string;jobId?:string;goal:string;state:string;created:number;updated?:number;commit?:string;diff?:string;tests?:{passed:boolean;command:string};trial?:{passed:boolean;schemaCompatible?:boolean};approvedBy?:string;reason?:string;error?:string;outcome?:string}
-export interface Snapshot { releaseId?:string; voice: VoiceStatus; turns: Turn[]; brain?: BrainHealth; approvals?: Approval[]; jobs?:Job[];autonomy?:AutonomyHealth }
-export type Update = { type: "voice"; data: VoiceStatus } | { type: "turn"; data: Turn } | { type: "brain"; data: BrainHealth } | { type: "approval"; data: Approval } | { type:"job";data:Job } | {type:"autonomy";data:AutonomyHealth} | {type:"release";data:ReleaseView} | {type:"reminder";data:{id:string;text:string}};
+/** `head` is its size compared with her body. */
+export interface StyleView {look:{color:string;head:number};banner:{text:string;color:string;size:number;shape:"bar"|"pill";icon:boolean}}
+export const DEFAULT_STYLE:StyleView={look:{color:"#A082FF",head:0.635},banner:{text:"Thea is active in this meeting",color:"#FFB020",size:1,shape:"bar",icon:true}};
+export interface Snapshot { style?:StyleView; releaseId?:string; voice: VoiceStatus; turns: Turn[]; brain?: BrainHealth; approvals?: Approval[]; jobs?:Job[];autonomy?:AutonomyHealth }
+export type Update = { type: "voice"; data: VoiceStatus } | { type: "turn"; data: Turn } | { type: "brain"; data: BrainHealth } | { type: "approval"; data: Approval } | { type:"job";data:Job } | {type:"autonomy";data:AutonomyHealth} | {type:"release";data:ReleaseView} | {type:"reminder";data:{id:string;text:string}} | {type:"style";data:StyleView};
 export type ServerEvent = Update & { id: number };
 export interface LiveEvent { type: string; event_id?: string; [key: string]: unknown }
 export const FIXED_REPLY = "The voice connection works. This is the Phase one test reply. Pi is not connected yet.";

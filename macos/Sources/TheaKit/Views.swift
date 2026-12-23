@@ -15,81 +15,62 @@ struct VideoPreview: NSViewRepresentable {
     static func dismantleNSView(_ view: RTCMTLNSVideoView, coordinator: Holder) { coordinator.track?.remove(view) }
 }
 
+/// The menu: talk to her, and the few switches worth reaching for mid-meeting. Everything else is in the window.
 public struct Popover: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var camera: TheaCamera
+    @ObservedObject private var audio: DeviceAudio
     let openWindow: () -> Void, quit: () -> Void
-    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; self.openWindow = openWindow; self.quit = quit }
+    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; camera = model.camera; audio = model.audio; self.openWindow = openWindow; self.quit = quit }
+    private var waiting: Bool { !model.online || (model.cooldown > 0 && !model.inCall) }
+    private var inOtherApp: Bool { audio.enabled && audio.usedByApp }
+    private var attention: Int { model.needsYou.count + model.approvals.count }
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Text("Thea").font(.system(size: 15, weight: .semibold))
-                Circle().fill(model.online ? .green : .gray).frame(width: 6, height: 6)
-                Text(model.online ? "Connected" : "Reconnecting").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if model.brain?.state == "working" { Button("Stop work") { model.act("/api/brain/stop") }.buttonStyle(.plain).font(.caption).foregroundStyle(.orange) }
-            }.padding(.horizontal, 16).padding(.top, 14)
-
             Button(action: model.talk) { TheaView(mood: model.mood, speech: model.speech).frame(width: 142, height: 160).contentShape(Rectangle()) }
-                .buttonStyle(.plain).disabled(!model.online || (model.cooldown > 0 && !model.inCall))
-                .accessibilityLabel(model.elsewhere != nil ? model.label : model.inCall ? (model.muted ? "Unmute microphone" : "Mute microphone") : "Start talking").padding(.top, 6)
-            Text(model.label).font(.system(size: 16, weight: .medium)).padding(.top, 4).monospacedDigit()
-            Text(hint).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 3).padding(.horizontal, 24)
-
-            if model.elsewhere != nil { Button("Continue on this Mac", action: model.moveHere).buttonStyle(.borderedProminent).tint(violet.opacity(0.6)).disabled(!model.canMoveHere).padding(.top, 12).accessibilityHint("Ends the call on the other device") }
-            HStack(spacing: 14) {
+                .buttonStyle(.plain).disabled(waiting).accessibilityHidden(true).padding(.top, 14)
+            Text(model.label).font(.system(size: 17, weight: .semibold)).monospacedDigit().padding(.top, 2)
+            if let hint { Text(hint).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 3).padding(.horizontal, 20) }
+            controls.padding(.top, 14).padding(.horizontal, 16)
+            if let track = model.share.track, let source = model.share.source {
+                VideoPreview(track: track).frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 10)).scaleEffect(x: source == .camera ? -1 : 1).padding(.horizontal, 16).padding(.top, 12).accessibilityLabel("Your \(source.rawValue) preview")
+            }
+            VStack(spacing: 0) {
+                if model.inCall || inOtherApp { row("Meeting mode", "person.2.fill", Binding(get: { model.meeting }, set: { model.setMeeting($0) })) }
+                if inOtherApp { row("Others hear Thea", "speaker.wave.2.fill", $audio.othersHearThea) }
+                if camera.installed { row("Camera banner", "exclamationmark.triangle.fill", $camera.bannerOn) }
+            }.background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 12).padding(.top, 14)
+            if model.brain?.state == "working" { link("She is working on something", "Stop") { model.act("/api/brain/stop") } }
+            if attention > 0 { link("\(attention) thing\(attention == 1 ? " needs" : "s need") you", "Open", openWindow) }
+            if let error = audio.error ?? model.actionError { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 10) }
+            HStack { Button("Open Thea", action: openWindow); Spacer(); Button("Quit", action: quit) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 13)
+        }.frame(width: 288).background(ink).foregroundStyle(.white).tint(accent).preferredColorScheme(.dark)
+    }
+    @ViewBuilder private var controls: some View {
+        if model.elsewhere != nil { wide("Continue on this Mac", "arrow.down.left", model.canMoveHere, model.moveHere).accessibilityHint("Ends the call on the other device") }
+        else if model.inCall {
+            HStack(spacing: 12) {
                 CallButton(title: model.muted ? "Unmute" : "Mute", symbol: model.muted ? "mic.slash.fill" : "mic.fill", active: model.muted, action: model.talk)
                 CallButton(title: "Camera", symbol: "video.fill", active: model.share.source == .camera) { model.toggleShare(.camera) }.disabled(model.share.busy)
                 CallButton(title: "Screen", symbol: "rectangle.on.rectangle", active: model.share.source == .screen) { model.toggleShare(.screen) }.disabled(model.share.busy)
                 CallButton(title: "End", symbol: "phone.down.fill", tint: Color(red: 1, green: 0.55, blue: 0.55), action: model.hangUp)
-            }.disabled(!model.inCall).padding(.vertical, 14)
-
-            Toggle(isOn: Binding(get: { model.meeting }, set: { model.setMeeting($0) })) {
-                VStack(alignment: .leading, spacing: 1) { Text("Meeting mode").font(.system(size: 12, weight: .medium)); Text(model.meeting ? "Quiet unless named. Only you can make her act." : "Thea answers normally.").font(.system(size: 10)).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading)
-            }.toggleStyle(.switch).controlSize(.mini).padding(.horizontal, 16).padding(.bottom, 12)
-            DeviceStrip(audio: model.audio)
-            if let track = model.share.track, let source = model.share.source {
-                VideoPreview(track: track).frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 10))
-                    .scaleEffect(x: source == .camera ? -1 : 1).padding(.horizontal, 16).padding(.bottom, 12).accessibilityLabel("Your \(source.rawValue) preview")
             }
-            Divider().opacity(0.5)
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if model.turns.isEmpty { Text("Your conversation will appear here.").foregroundStyle(.secondary) }
-                        ForEach(model.turns.suffix(8)) { turn in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(turn.speaker == "user" ? "You" : "Thea").font(.system(size: 10, weight: .semibold)).foregroundStyle(turn.speaker == "user" ? .secondary : violet)
-                                Text(turn.text.trimmingCharacters(in: .whitespacesAndNewlines) + (turn.complete ? "" : " …")).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                            }.id(turn.id)
-                        }
-                    }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                }.frame(height: 168)
-                .onAppear { scroll.scrollTo(model.turns.last?.id, anchor: .bottom) }
-                .onChange(of: model.turns) { scroll.scrollTo(model.turns.last?.id, anchor: .bottom) }
-            }
-            if !model.needsYou.isEmpty || !model.running.isEmpty {
-                Divider().opacity(0.5)
-                VStack(spacing: 8) { ForEach((model.needsYou + model.running).prefix(3)) { JobRow(job: $0, model: model, compact: true) } }.padding(12)
-            }
-            if let error = model.actionError { Text(error).font(.caption).foregroundStyle(.orange).padding(.horizontal, 16).padding(.bottom, 8) }
-            Divider().opacity(0.5)
-            HStack {
-                Button("Open Thea", action: openWindow)
-                Spacer()
-                Text("⌃⌥T to talk")
-                Spacer()
-                Button("Quit", action: quit)
-            }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 11)
-        }.frame(width: 340).background(ink).foregroundStyle(.white).preferredColorScheme(.dark)
+        } else { wide(model.state == .connecting ? "Connecting…" : "Talk", "mic.fill", !waiting && model.state != .connecting, model.talk).help("⌃⌥T from anywhere") }
     }
-    private var hint: String {
-        if !model.online { return model.server == API.defaultBase ? "Check that Rex is connected and forwarding port 4310." : "Cannot reach \(model.server.host ?? "the server"). Check Settings." }
+    private func wide(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: symbol).font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 38).background(accent, in: RoundedRectangle(cornerRadius: 11)) }.buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.45)
+    }
+    private func row(_ title: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { HStack(spacing: 9) { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on.wrappedValue ? violet : .secondary).frame(width: 18); Text(title).font(.system(size: 13)) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).controlSize(.mini).padding(.horizontal, 11).padding(.vertical, 9)
+    }
+    private func link(_ text: String, _ action: String, _ run: @escaping () -> Void) -> some View { HStack { Circle().fill(.orange).frame(width: 6, height: 6); Text(text); Spacer(); Button(action, action: run).buttonStyle(.plain).foregroundStyle(violet).fontWeight(.medium) }.font(.system(size: 12)).padding(.horizontal, 18).padding(.top, 11) }
+    private var hint: String? {
+        if !model.online { return "Looking for \(model.server.host ?? "her server")…" }
         if model.elsewhere != nil { return model.elsewhereHint }
         if let text = model.message ?? model.share.message { return text }
-        if model.cooldown > 0, !model.inCall { return "Foundry allows one new call a minute." }
-        if model.inCall, model.meeting, !model.muted { return "Listening quietly. Say “Thea” to ask her." }
-        return model.inCall ? "Click Thea to \(model.muted ? "unmute" : "mute")" : model.state == .connecting ? "This takes a few seconds" : "Click to talk"
+        if model.cooldown > 0, !model.inCall { return "One new call a minute." }
+        return model.inCall && model.meeting && !model.muted ? "Listening quietly. Say “Thea” to ask her." : nil
     }
 }
 
@@ -139,18 +120,6 @@ struct JobRow: View {
 }
 
 /// Shown in the popover only while another app is using Thea's devices, or something is wrong.
-struct DeviceStrip: View {
-    @ObservedObject var audio: DeviceAudio
-    var body: some View {
-        if audio.error != nil || (audio.enabled && audio.usedByApp) {
-            VStack(alignment: .leading, spacing: 6) {
-                if audio.enabled, audio.usedByApp { HStack { Text("Another app is using Thea").font(.system(size: 12, weight: .medium)); Spacer(); Toggle("Others hear Thea", isOn: $audio.othersHearThea).toggleStyle(.switch).controlSize(.mini).font(.caption) } }
-                if let error = audio.error { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 9)).padding(.horizontal, 12).padding(.bottom, 12)
-        }
-    }
-}
-
 struct DevicesPage: View {
     @ObservedObject var audio: DeviceAudio
     @ObservedObject var model: AppModel
@@ -211,6 +180,13 @@ struct CameraCard: View {
                 Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.font(.system(size: 13)).card().onAppear { camera.refresh() }.onDisappear { camera.previewing = false }
+    }
+    private var title: String { camera.watched ? "Thea Camera is in use" : camera.installed ? "Thea Camera is installed" : "Thea Camera is not installed" }
+    private var detail: String { camera.installed ? "Choose Thea Camera in the other app's video settings. Your webcam turns on only while an app is using it." : TheaCamera.included ? "Adds a webcam showing you, with Thea beside you." : "This build needs an Apple developer signature before the camera can be installed." }
+}
+struct PlacementCard: View {
+    @ObservedObject var camera: TheaCamera
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Her place in the picture").font(.system(size: 14, weight: .semibold))
             SwitchRow("Stand her in the room", $camera.placement.inRoom)
@@ -232,8 +208,6 @@ struct CameraCard: View {
     private func row(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ low: String, _ high: String) -> some View {
         HStack { Text(title).frame(width: 92, alignment: .leading); Text(low).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 60, alignment: .trailing); Slider(value: value, in: range).accessibilityLabel(title); Text(high).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 52, alignment: .leading) }
     }
-    private var title: String { camera.watched ? "Thea Camera is in use" : camera.installed ? "Thea Camera is installed" : "Thea Camera is not installed" }
-    private var detail: String { camera.installed ? "Choose Thea Camera in the other app's video settings. Your webcam turns on only while an app is using it." : TheaCamera.included ? "Adds a webcam showing you, with Thea in the corner." : "This build needs an Apple developer signature before the camera can be installed." }
 }
 
 /// Everything she knows about her owner, in plain sight and easy to remove.

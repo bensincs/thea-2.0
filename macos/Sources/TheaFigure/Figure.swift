@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import simd
 
 public enum Mood: Equatable { case asleep, listening, thinking, talking, happy }
 
@@ -111,19 +112,25 @@ public enum Figure {
     /// Design space, y pointing down.
     public static let size = CGSize(width: 240, height: 270)
     private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var current = Look.standard
+    /// Her look everywhere, unless a picture asks for another.
+    public static var look: Look { get { lock.withLock { current } } set { lock.withLock { current = newValue.valid } } }
 
-    public static func draw(_ p: Pose, in context: CGContext, rect: CGRect, shadow: Bool = true) {
+    public static func draw(_ p: Pose, in context: CGContext, rect: CGRect, shadow: Bool = true, look: Look = Figure.look) {
+        func tint(_ r: Double, _ g: Double, _ b: Double, _ color: Double, _ alpha: Double = 1) -> CGColor { let c = look.paint(SIMD3(r, g, b)); return Self.tint(c.x, c.y, c.z, color, alpha) }
         context.saveGState(); defer { context.restoreGState() }
         let scale = min(rect.width / size.width, rect.height / size.height)
         context.translateBy(x: rect.midX - size.width * scale / 2, y: rect.midY - size.height * scale / 2); context.scaleBy(x: scale, y: scale)
-        let ground = 246.0, half = 52.0, body = CGPoint(x: 120 + p.sway, y: ground - 8 - half * p.tall - p.lift)
+        let ground = 246.0, half = look.body, skull = look.skull, body = CGPoint(x: 120 + p.sway, y: ground - 8 - half * p.tall - p.lift)
         if shadow { fill(context, CGRect(x: 120 - 46, y: ground - 5, width: 92, height: 11), CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.26)) }
         // Kept inside the frame at full strength so its edge never shows.
         radial(context, center: body, radius: 74 + p.glow * 32, colors: [tint(0.63, 0.55, 1, p.color, 0.22 + p.glow * 0.5), tint(0.63, 0.55, 1, p.color, 0)], stops: [0, 1], from: body)
-        ball(context, center: body, rx: half * p.wide, ry: half * p.tall, color: p.color)
+        ball(context, center: body, rx: half * p.wide, ry: half * p.tall, color: p.color, look: look)
 
-        context.translateBy(x: body.x + p.headX, y: body.y - half * p.tall - 36 + p.headY); context.rotate(by: p.tilt * .pi / 180)
-        ball(context, center: .zero, rx: 33, ry: 33, color: p.color)
+        context.translateBy(x: body.x + p.headX, y: body.y - half * p.tall - skull - 3 + p.headY); context.rotate(by: p.tilt * .pi / 180)
+        ball(context, center: .zero, rx: skull, ry: skull, color: p.color, look: look)
+        context.scaleBy(x: skull / 33, y: skull / 33)
         let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.62 + 0.38 * p.color)
         context.setStrokeColor(white); context.setLineWidth(4); context.setLineCap(.round)
         for side in [-10.0, 10] {
@@ -143,7 +150,8 @@ public enum Figure {
         guard let gradient = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: stops) else { return }
         context.drawRadialGradient(gradient, startCenter: from, startRadius: 0, endCenter: center, endRadius: radius, options: [])
     }
-    private static func ball(_ context: CGContext, center: CGPoint, rx: Double, ry: Double, color: Double) {
+    private static func ball(_ context: CGContext, center: CGPoint, rx: Double, ry: Double, color: Double, look: Look) {
+        func tint(_ r: Double, _ g: Double, _ b: Double, _ color: Double) -> CGColor { let c = look.paint(SIMD3(r, g, b)); return Self.tint(c.x, c.y, c.z, color) }
         context.saveGState(); defer { context.restoreGState() }
         context.addEllipse(in: CGRect(x: center.x - rx, y: center.y - ry, width: rx * 2, height: ry * 2)); context.clip()
         context.translateBy(x: center.x, y: center.y); context.scaleBy(x: rx, y: ry)
@@ -153,14 +161,14 @@ public enum Figure {
     }
 
     /// In 3D where there is a GPU, otherwise drawn flat.
-    public static func image(_ pose: Pose, width: Int, height: Int, samples: Int = 3, background: ((CGContext) -> Void)? = nil, rect: CGRect? = nil, shadow: Bool = true) -> CGImage? {
-        let area = rect ?? CGRect(x: 0, y: 0, width: width, height: height), solid = FigureRenderer.shared?.image(pose, width: Int(area.width), height: Int(area.height), samples: samples, shadow: shadow)
+    public static func image(_ pose: Pose, width: Int, height: Int, samples: Int = 3, background: ((CGContext) -> Void)? = nil, rect: CGRect? = nil, shadow: Bool = true, look: Look = Figure.look) -> CGImage? {
+        let area = rect ?? CGRect(x: 0, y: 0, width: width, height: height), solid = FigureRenderer.shared?.image(pose, width: Int(area.width), height: Int(area.height), samples: samples, shadow: shadow, look: look)
         if background == nil, rect == nil, let solid { return solid }
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         context.translateBy(x: 0, y: CGFloat(height)); context.scaleBy(x: 1, y: -1)
         background?(context)
         if let solid { context.saveGState(); context.translateBy(x: area.minX, y: area.maxY); context.scaleBy(x: 1, y: -1); context.draw(solid, in: CGRect(origin: .zero, size: area.size)); context.restoreGState() }
-        else { draw(pose, in: context, rect: area, shadow: shadow) }
+        else { draw(pose, in: context, rect: area, shadow: shadow, look: look) }
         return context.makeImage()
     }
     /// iOS cuts its own corners, so `full` fills the square.
@@ -170,6 +178,6 @@ public enum Figure {
             context.saveGState(); context.addPath(CGPath(roundedRect: plate, cornerWidth: full ? 0 : s * 0.18, cornerHeight: full ? 0 : s * 0.18, transform: nil)); context.clip()
             if let gradient = CGGradient(colorsSpace: space, colors: [CGColor(srgbRed: 0.2, green: 0.18, blue: 0.33, alpha: 1), CGColor(srgbRed: 0.07, green: 0.07, blue: 0.12, alpha: 1)] as CFArray, locations: [0, 1]) { context.drawLinearGradient(gradient, start: plate.origin, end: CGPoint(x: plate.minX, y: plate.maxY), options: []) }
             context.restoreGState()
-        }, rect: plate.insetBy(dx: s * (full ? 0.1 : 0.01), dy: s * (full ? 0.1 : 0.01)), shadow: false)
+        }, rect: plate.insetBy(dx: s * (full ? 0.1 : 0.01), dy: s * (full ? 0.1 : 0.01)), shadow: false, look: .standard)
     }
 }

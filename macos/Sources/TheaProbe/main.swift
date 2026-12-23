@@ -47,6 +47,17 @@ import WebRTC
         print("microphone permission here:", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "| virtual devices installed:", audio.installed, "| used by an app now:", audio.usedByApp)
         print("microphones:", audio.microphones.map(\.name), "speakers:", audio.speakers.map(\.name)); return
     }
+    if args.count >= 3, args[1] == "looks" {
+        // Every preset, then head sizes, then the flat fallback; the first must match the original exactly.
+        let colors = ["#A082FF", "#4C9BFF", "#2FD3C4", "#4FD36B", "#FFC53D", "#FF7A45", "#FF5C8A", "#E9ECF5", "#23262F"], heads = [0.4, 0.5, 0.635, 0.8, 1.0, 1.2]
+        let sheet = CGContext(data: nil, width: 180 * 9, height: 203 * 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        sheet.setFillColor(CGColor(red: 0.07, green: 0.07, blue: 0.11, alpha: 1)); sheet.fill(CGRect(x: 0, y: 0, width: 1620, height: 812))
+        func put(_ image: CGImage?, _ column: Int, _ row: Int) { if let image { sheet.draw(image, in: CGRect(x: column * 180, y: (3 - row) * 203, width: 180, height: 203)) } }
+        for (i, color) in colors.enumerated() { put(Figure.image(.still(.listening), width: 360, height: 406, look: Look(color: color)), i, 0); put(Figure.image(.still(.talking), width: 360, height: 406, look: Look(color: color, head: 0.8)), i, 1)
+            let flat = CGContext(data: nil, width: 360, height: 406, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!; flat.translateBy(x: 0, y: 406); flat.scaleBy(x: 1, y: -1); Figure.draw(.still(.listening), in: flat, rect: CGRect(x: 0, y: 0, width: 360, height: 406), look: Look(color: color, head: heads[i % 6])); put(flat.makeImage(), i, 3) }
+        for (i, head) in heads.enumerated() { put(Figure.image(.still(i == 4 ? .happy : .listening), width: 360, height: 406, look: Look(color: colors[(i * 2 + 1) % 9], head: head)), i, 2) }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    }
     if args.count >= 3, args[1] == "phone-icon" {
         // The App Store refuses icons with transparency.
         let flat = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -111,8 +122,13 @@ import WebRTC
         UserDefaults.standard.removeObject(forKey: "server")
         try await Task.sleep(for: .seconds(1))
         try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover.png")
+        model.previewCall(true); try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover-call.png"); model.previewCall(false)
+        try await render(Popover(model: AppModel(defaults: UserDefaults(suiteName: "thea-probe")!), openWindow: {}, quit: {}), size: nil, to: dir + "/popover-off.png")
+        // Her colour and the banner, as someone would set them.
+        model.restyle { $0.look = Look(color: "#2FD3C4", head: 0.85) }; model.camera.bannerOn = true
+        for (name, change) in [("bar", { (b: inout Banner) in }), ("pill", { $0.shape = .pill; $0.color = "#E5484D"; $0.text = "Notes are being taken by Thea, an AI assistant" }), ("long", { $0.color = "#16181F"; $0.size = 1.8; $0.icon = false; $0.text = String(repeating: "A very long warning ", count: 6) })] as [(String, (inout Banner) -> Void)] { var banner = Banner(); change(&banner); if let art = banner.image() { try NSBitmapImageRep(cgImage: art).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/banner-\(name).png")) } }
         await model.loadConfig()
-        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1560 : 700), to: dir + "/window-\(page.rawValue).png") }
+        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1560 : page == .camera ? 1250 : 700), to: dir + "/window-\(page.rawValue).png") }
         let context = CIContext(), people = CIImage(color: CIColor(red: 0.42, green: 0.47, blue: 0.5)).cropped(to: CGRect(x: 0, y: 0, width: 640, height: 480))
         for (name, mood) in [("listening", Mood.listening), ("talking", .talking)] { try context.writePNGRepresentation(of: FigureComposer().image(webcam: people, pose: .still(mood)), to: URL(fileURLWithPath: dir + "/camera-\(name).png"), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB()) }
         let strip = CGContext(data: nil, width: 240 * 5, height: 270, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!

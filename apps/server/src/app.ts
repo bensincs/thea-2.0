@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { Store, Identity, IdentityError } from "@thea/db";
+import { Store, Identity, IdentityError, Style, StyleError } from "@thea/db";
 import { VoiceService, VoiceError, type Transport, type VoicePolicy } from "@thea/voice";
 import { Jobs, JobError, Dispatcher, type DispatcherConfig } from "@thea/jobs";
 import { Vikunja, signature, webhookProxy, type Board, type BoardConfig } from "@thea/vikunja";
@@ -39,7 +39,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live)=>BrainPort }) {
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style)=>BrainPort }) {
   if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
@@ -49,7 +49,8 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     const event = store.event(update);
     for (const listener of listeners) listener(event);
   };
-  const identity = new Identity(store);
+  const identity = new Identity(store), style = new Style(store);
+  style.changed = data => publish({ type: "style", data });
   const settings = options.live && new Settings(store, options.live.defaults, {
     checkVoice: options.live.checkVoice, models: options.live.models,
     async applyBrain(live) {
@@ -90,7 +91,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(release.state==="live"&&release.goal!=="Operator bootstrap")approvals.request("Verify deployed self-update "+release.id+" at commit "+release.commit+". Read get_self_updates, confirm the live outcome and record the verification with approve_request.");
     }
   })):undefined;
-  const brain=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values());
+  const brain=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style);
   schedules.mayChange=()=>brain?.conversing?.()??true;
   identity.mayLearn=()=>brain?.conversing?.()??true;
   jobs.start();
@@ -102,7 +103,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   if(supervisor){brain!.onStop=()=>supervisor.pause();for(const job of jobs.list().filter(job=>!["done","cancelled"].includes(job.state)))store.autonomousEvent("job",job.id,job);for(const request of approvals.list())store.autonomousEvent("approval",request.id,request);}
   const voice = new VoiceService(store, options.transport, publish, options.leaseMs,brain,(stage,time)=>options.log?.(stage,String(time)),{...options.voicePolicy,...(settings?{get idleMs(){return settings.values().voiceIdleMinutes*60_000;}}:{}),localTime:()=>identity.localTime(),identity:()=>identity.view(),context:()=>JSON.stringify({jobs:jobs.list().filter(job=>!["done","cancelled"].includes(job.state)).slice(0,6).map(({title,state})=>({title,state})),latestDecision:supervisor?.health().lastSummary})});
   identity.changed=what=>voice.identityChanged(what);
-  const snapshot = () => ({ releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
+  const snapshot = () => ({ style:style.view(),releaseId:options.releaseId,voice: voice.status, turns: store.turns(), brain:brain?.health(), approvals:approvals.list(),jobs:jobs.list(),autonomy:supervisor?.health() });
   const from=options.backups,backups=from?new Backups(store,from.source,account=>from.vault(account,settings?.values().azureSignIn||"default"),from.defaults,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
   const tunnel=options.tunnel?new Tunnel(options.tunnel,event=>options.log?.(event,"tailscale")):undefined;
   let stopping = false;
@@ -112,7 +113,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     void handle(req, res).catch(error => {
-      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError || error instanceof BackupError;
+      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError || error instanceof BackupError || error instanceof StyleError;
       options.log?.("request_failed", error instanceof VoiceError ? error.code : known ? "bad_request" : "internal");
       if (res.destroyed) return;
       if (res.headersSent) { res.end(); return; }
@@ -215,6 +216,8 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       const release=path.match(new RegExp("^/api/releases/([a-f0-9-]+)/approve$"));
       if(req.method==="POST"&&release){if(!evolution)throw new HttpError(503,"Self-updates are not configured.");const data=await body(req);try{json(res,200,evolution.approve(release[1]!,String(data.commit||""),"Approved the reviewed candidate in the Mac app.","owner"));}catch{throw new HttpError(409,"The update changed, is untested or the supervisor is unavailable.");}return;}
       if(path==="/api/settings"&&(req.method==="GET"||req.method==="POST")){if(!settings)throw new HttpError(503,"Settings are not available on this server.");if(req.method==="POST")await settings.update(await body(req));json(res,200,await settings.view());return;}
+      if(req.method==="GET"&&path==="/api/style"){json(res,200,style.view());return;}
+      if(req.method==="POST"&&path==="/api/style"){const data=await body(req);json(res,200,style.update({look:data.look,banner:data.banner}));return;}
       if(path.startsWith("/api/backup")){
         if(!backups)throw new HttpError(503,"Backups are not available on this server.");
         if(req.method==="GET"&&path==="/api/backup"){json(res,200,backups.view());return;}

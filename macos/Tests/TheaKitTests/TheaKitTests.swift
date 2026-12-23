@@ -1,3 +1,4 @@
+import TheaFigure
 import XCTest
 @testable import TheaKit
 
@@ -66,5 +67,19 @@ final class TheaKitTests: XCTestCase {
         guard case .job(let asking) = event("job", job("needs_you", question: "Which copy?")), case .job(let running) = event("job", job("running")) else { return XCTFail() }; XCTAssertEqual(asking.outline, "Which copy?"); XCTAssertEqual(running.outline, "Working")
         XCTAssertEqual(TodayPage.greeting(9, name: "Priya"), "Good morning, Priya"); XCTAssertEqual(TodayPage.greeting(2, name: nil), "Still up?"); XCTAssertEqual(TodayPage.greeting(20, name: nil), "Good evening")
         XCTAssertEqual(TodayPage.summary(waiting: 0, active: 0, next: nil), "Nothing needs you right now."); XCTAssertEqual(TodayPage.summary(waiting: 1, active: 2, next: "tomorrow"), "1 thing needs you · 2 jobs under way"); XCTAssertEqual(TodayPage.summary(waiting: 0, active: 0, next: "Thursday"), "Next reminder Thursday")
+    }
+    @MainActor func testHerLookFollowsTheServerButNotWhileItIsBeingChangedHere() {
+        let defaults = UserDefaults(suiteName: "style-test")!; defaults.removePersistentDomain(forName: "style-test"); defer { Appearance.shared.look = .standard }
+        let model = AppModel(defaults: defaults), news = event("style", ##"{"look":{"color":"#2FD3C4","head":0.8},"banner":{"text":"Hi","color":"#E5484D","size":1,"shape":"pill","icon":false}}"##)
+        model.receive(news); XCTAssertEqual(model.style.look.color, "#2FD3C4"); XCTAssertEqual(Figure.look.head, 0.8); XCTAssertEqual(model.camera.banner.shape, .pill)
+        XCTAssertEqual(AppModel(defaults: defaults).style.look.color, "#2FD3C4", "known before connecting next time")
+        model.restyle { $0.look.color = "#FF5C8A" }; model.receive(news); XCTAssertEqual(model.style.look.color, "#FF5C8A", "an echo must not undo a change being made")
+    }
+    func testLookKeepsHerHeightAndHerOriginalColour() {
+        for head in [0.4, 0.635, 1.2] { let look = Look(head: head); XCTAssertEqual(look.body + look.skull, 85, accuracy: 0.001); XCTAssertEqual(look.skull / look.body, head, accuracy: 0.001) }
+        XCTAssertEqual(Look().body, 52, accuracy: 0.05); XCTAssertEqual(Look(color: "nonsense", head: 9).valid, Look(head: 1.2)); XCTAssertEqual(Look.hex(Look.rgb("#2FD3C4")!), "#2FD3C4")
+        let white = Look(color: "#2FD3C4").paint(SIMD3(1, 1, 1)); XCTAssertEqual(white.min(), 1, accuracy: 0.001, "highlights stay white")
+        XCTAssertEqual(Banner.ink(on: "#FFB020"), .black); XCTAssertEqual(Banner.ink(on: "#16181F"), .white)
+        var long = Banner(); long.text = String(repeating: "word ", count: 24); long.size = 1.8; XCTAssertEqual(long.image()?.width, 1280); XCTAssertLessThan(long.image()!.height, 110)
     }
 }

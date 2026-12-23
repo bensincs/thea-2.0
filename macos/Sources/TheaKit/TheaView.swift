@@ -11,7 +11,9 @@ public struct TheaView: View {
     private final class Motion { var animator = Animator() }
     let mood: Mood
     @ObservedObject var speech: SpeechLevel
+    init(mood: Mood, speech: SpeechLevel) { self.mood = mood; self.speech = speech }
     @State private var motion = Motion()
+    @ObservedObject private var appearance = Appearance.shared
     /// She moves even when the system asks for reduced motion, so this has its own switch.
     @AppStorage("animate") private var animate = true
     private var still: Bool { !animate }
@@ -22,7 +24,7 @@ public struct TheaView: View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
             let pose = still ? Pose.still(mood) : motion.animator.step(mood, level: Double(speech.value), time: context.date.timeIntervalSinceReferenceDate)
             Canvas { canvas, size in
-                if let picture = Figure.image(pose, width: Int(size.width * scale), height: Int(size.height * scale)) { canvas.draw(Image(decorative: picture, scale: scale), in: CGRect(origin: .zero, size: size)) }
+                if let picture = Figure.image(pose, width: Int(size.width * scale), height: Int(size.height * scale), look: appearance.look) { canvas.draw(Image(decorative: picture, scale: scale), in: CGRect(origin: .zero, size: size)) }
             }
         }
     }

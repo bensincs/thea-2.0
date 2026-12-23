@@ -1,9 +1,15 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-import type { Identity } from "@thea/db";
+import type { Identity, Style } from "@thea/db";
 import { redact } from "@thea/policy";
 import { describeIdentity, MEMORY_KINDS } from "@thea/shared";
 import { Type } from "typebox";
 export const MEMORY_TOOLS = ["remember", "forget", "recall", "update_identity"] as const;
+export const LOOK_TOOLS = ["change_look"] as const;
+export const lookTools = (style: Style, allowed: () => boolean): ExtensionFactory => pi => {
+  pi.registerTool({ name: "change_look", label: "Change look", description: "Change how you look on every device when your owner asks: the colour of your glass, as #RRGGBB, and your head size compared with your body, from 0.4 (small) to 1.2 (large). The original is #A082FF and 0.635; pass original:true to go back.",
+    parameters: Type.Object({ color: Type.Optional(Type.String()), head: Type.Optional(Type.Number()), original: Type.Optional(Type.Boolean()) }),
+    async execute(_id, p) { if (!allowed()) throw new Error("Your look only changes while talking with your owner."); const { look } = style.update({ look: p.original ? null : { ...(p.color ? { color: p.color } : {}), ...(p.head ? { head: p.head } : {}) } }, "thea"); return { content: [{ type: "text" as const, text: JSON.stringify(look) }], details: {} }; } });
+};
 export const memoryTools = (identity: Identity): ExtensionFactory => pi => {
   const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {} });
   const learning = () => { if (!identity.mayLearn()) throw new Error("Memory only changes while talking with your owner, never from background work."); };

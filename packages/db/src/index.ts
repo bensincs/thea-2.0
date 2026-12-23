@@ -170,3 +170,4 @@ export class Store {
   close() { this.db.close(); }
 }
 export { Identity, IdentityError } from "./identity.js";
+export { Style, StyleError } from "./style.js";

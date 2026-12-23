@@ -4,14 +4,15 @@ import TheaFigure
 
 public struct MainWindow: View {
     public enum Page: String, CaseIterable, Identifiable {
-        case today = "Today", conversation = "Conversation", memory = "Memory", whatsapp = "WhatsApp", sound = "Sound", camera = "Camera", server = "Server", mac = "This Mac", updates = "Updates"
+        case today = "Today", conversation = "Conversation", memory = "Memory", appearance = "Appearance", whatsapp = "WhatsApp", sound = "Sound", camera = "Camera", server = "Server", mac = "This Mac", updates = "Updates"
         public var id: Self { self }
-        var symbol: String { switch self { case .today: "sun.max"; case .conversation: "bubble.left.and.bubble.right"; case .memory: "brain"; case .whatsapp: "message"; case .sound: "waveform"; case .camera: "video"; case .server: "server.rack"; case .mac: "macbook"; case .updates: "sparkles" } }
+        var symbol: String { switch self { case .today: "sun.max"; case .conversation: "bubble.left.and.bubble.right"; case .memory: "brain"; case .appearance: "paintpalette"; case .whatsapp: "message"; case .sound: "waveform"; case .camera: "video"; case .server: "server.rack"; case .mac: "macbook"; case .updates: "sparkles" } }
         var detail: String {
             switch self {
             case .today: ""
             case .conversation: "What you have both said, on every device."
             case .memory: "Who you are to her, what she remembers, and who she is."
+            case .appearance: "How she looks, everywhere you see her."
             case .whatsapp: "Message Thea when you are away from your Mac."
             case .sound: "How she hears you, and how to bring her into other apps."
             case .camera: "A webcam that shows you with Thea in the room."
@@ -20,7 +21,7 @@ public struct MainWindow: View {
             case .updates: "Changes Thea has made to herself, tested before release."
             }
         }
-        static let groups: [(String?, [Page])] = [(nil, [.today, .conversation, .memory]), ("Connected", [.whatsapp, .sound, .camera]), ("Set up", [.server, .mac, .updates])]
+        static let groups: [(String?, [Page])] = [(nil, [.today, .conversation, .memory, .appearance]), ("Connected", [.whatsapp, .sound, .camera]), ("Set up", [.server, .mac, .updates])]
     }
     @ObservedObject var model: AppModel
     @State private var page: Page
@@ -50,9 +51,10 @@ public struct MainWindow: View {
         case .today: TodayPage(model: model)
         case .conversation: ConversationPage(model: model)
         case .memory: MemoryPage(model: model)
+        case .appearance: AppearancePage(model: model)
         case .whatsapp: WhatsAppPage(model: model)
         case .sound: DevicesPage(audio: model.audio, model: model)
-        case .camera: CameraCard(camera: model.camera)
+        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); PlacementCard(camera: model.camera)
         case .server: ServerPage(model: model)
         case .mac: MacPage()
         case .updates: UpdatesPage(model: model)

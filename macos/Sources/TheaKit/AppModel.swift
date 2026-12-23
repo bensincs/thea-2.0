@@ -18,6 +18,9 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public internal(set) var reminders: Reminders?
     @Published public internal(set) var config: ServerConfig?
     @Published public internal(set) var backup: BackupStatus?
+    /// Her look and banner. Remembered here too, so she never flashes violet before connecting.
+    @Published public private(set) var style = Style()
+    private var savingStyle: Task<Void, Never>?
     @Published public internal(set) var state = VoiceState.off
     @Published public internal(set) var message: String?
     @Published public internal(set) var muted = false
@@ -68,6 +71,7 @@ public struct Notice: Equatable { public let title, body: String }
     #endif
     private var joining: AnyCancellable?
     private func follow() {
+        if let kept = defaults.data(forKey: "style").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { show(kept) }
         joining = tailnet.$status.removeDuplicates().sink { [weak self] status in Task { @MainActor in self?.joined(status) } }
         #if os(macOS)
         self.voice.alternateFactory = { [weak self] in self?.audio.callFactory() }
@@ -188,6 +192,7 @@ public struct Notice: Equatable { public let title, body: String }
         }
     }
     func apply(_ snapshot: Snapshot) {
+        if let style = snapshot.style { received(style) }
         call = snapshot.voice; turns = snapshot.turns; brain = snapshot.brain; approvals = snapshot.approvals ?? []; jobs = snapshot.jobs ?? []; autonomy = snapshot.autonomy
     }
     func receive(_ update: ServerUpdate) {
@@ -207,6 +212,7 @@ public struct Notice: Equatable { public let title, body: String }
             if status.reconnect == true { Task { await voice.rotate() }; return }
             if status.state == .error || status.state == .off { Task { await voice.stop(status.message) } } else { state = status.state; message = status.message }
         case .reminder(let due): notify(Notice(title: "Thea", body: due.text))
+        case .style(let next): received(next)
         case .other: break
         }
     }
@@ -270,6 +276,28 @@ public struct Notice: Equatable { public let title, body: String }
         actionError = nil
         do { try await api.post(path, body); await refresh(); return true } catch { actionError = error.localizedDescription; return false }
     }
+    private func show(_ next: Style) {
+        guard style != next || Appearance.shared.look != next.look.valid else { return }
+        style = next; Appearance.shared.look = next.look.valid; defaults.set(try? JSONEncoder().encode(next), forKey: "style")
+        #if os(macOS)
+        camera.banner = next.banner
+        #endif
+    }
+    /// News from the server, unless something is being changed here right now.
+    func received(_ next: Style) { if savingStyle == nil { show(next) } }
+    /// Shows at once and saves when the slider or typing settles.
+    public func restyle(_ change: (inout Style) -> Void) {
+        var next = style; change(&next); guard next != style else { return }; show(next); savingStyle?.cancel()
+        savingStyle = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450)); guard let self, !Task.isCancelled else { return }
+            let look = self.style.look.valid, banner = self.style.banner, words = banner.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var body: [String: Any] = ["color": banner.color, "size": banner.size, "shape": banner.shape.rawValue, "icon": banner.icon]; if !words.isEmpty { body["text"] = words }
+            do { try await self.api.post("/api/style", ["look": ["color": look.color, "head": look.head], "banner": body]) } catch { if !Task.isCancelled { self.actionError = "Her new look is not saved yet: " + error.localizedDescription } }
+            if !Task.isCancelled { self.savingStyle = nil }
+        }
+    }
+    /// Lets the probe picture the menu during a call without making one.
+    public func previewCall(_ on: Bool) { state = on ? .listening : .off; meeting = on }
     public func clearError() { if actionError != nil { actionError = nil } }
     /// Returns the recovery key, which nothing else ever sees again.
     public func setUpBackups(_ account: String) async throws -> String {

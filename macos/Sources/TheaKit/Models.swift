@@ -66,6 +66,7 @@ public struct Identity: Decodable, Equatable { public let name: String?; public 
 public struct WhatsAppStatus: Decodable { public let enabled: Bool; public let state: String; public let message, qr, account: String?; public let uncertain: Int?; public let allow: [String]? }
 
 public struct Snapshot: Decodable {
+    public let style: Style?
     public let voice: VoiceStatus?
     public let turns: [Turn]
     public let brain: Brain?
@@ -76,7 +77,7 @@ public struct Snapshot: Decodable {
 public struct Bootstrap: Decodable { public let csrf: String; public let snapshot: Snapshot; public let cursor: Int }
 
 public enum ServerUpdate: Decodable {
-    case voice(VoiceStatus), turn(Turn), brain(Brain), approval(Approval), job(Job), autonomy(Autonomy), reminder(DueReminder), other
+    case voice(VoiceStatus), turn(Turn), brain(Brain), approval(Approval), job(Job), autonomy(Autonomy), reminder(DueReminder), style(Style), other
     private enum Key: String, CodingKey { case type, data }
     public init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: Key.self)
@@ -88,6 +89,7 @@ public enum ServerUpdate: Decodable {
         case "job": self = .job(try box.decode(Job.self, forKey: .data))
         case "autonomy": self = .autonomy(try box.decode(Autonomy.self, forKey: .data))
         case "reminder": self = .reminder(try box.decode(DueReminder.self, forKey: .data))
+        case "style": self = .style(try box.decode(Style.self, forKey: .data))
         default: self = .other
         }
     }

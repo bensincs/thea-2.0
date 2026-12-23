@@ -10,7 +10,7 @@ public final class FigureRenderer: @unchecked Sendable {
     private let lock = NSLock()
     private var texture: MTLTexture?, surroundings: MTLTexture?
 
-    private struct Scene { var head, face, body, look, eye, right, up, ahead, light, lightColor, ambient, floor: SIMD4<Float>; var middle: SIMD2<Float>; var samples: Int32; var pad: Int32 = 0 }
+    private struct Scene { var head, face, body, look, eye, right, up, ahead, light, lightColor, ambient, floor, tint0, tint1, tint2, size: SIMD4<Float>; var middle: SIMD2<Float>; var samples: Int32; var pad: Int32 = 0 }
 
     /// The shared one serves the app's windows; the camera uses its own so they never wait for each other.
     public init?() {
@@ -24,23 +24,24 @@ public final class FigureRenderer: @unchecked Sendable {
     }
 
     /// Transparent, premultiplied. `samples` is per axis, per pixel.
-    public func image(_ p: Pose, width: Int, height: Int, samples: Int = 3, shadow: Bool = true, room: (camera: RoomCamera, light: RoomLight)? = nil) -> CGImage? {
+    public func image(_ p: Pose, width: Int, height: Int, samples: Int = 3, shadow: Bool = true, room: (camera: RoomCamera, light: RoomLight)? = nil, look: Look = Figure.look) -> CGImage? {
         lock.lock(); defer { lock.unlock() }
-        guard let texture = render(p, width: width, height: height, samples: samples, shadow: shadow, room: room) else { return nil }
+        guard let texture = render(p, width: width, height: height, samples: samples, shadow: shadow, room: room, look: look) else { return nil }
         var pixels = Data(count: width * height * 4)
         pixels.withUnsafeMutableBytes { texture.getBytes($0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0) }
         guard let provider = CGDataProvider(data: pixels as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
     /// The finished picture on the GPU, top row first. Valid until this renderer draws again.
-    public func render(_ p: Pose, width: Int, height: Int, samples: Int = 3, shadow: Bool = true, room: (camera: RoomCamera, light: RoomLight)? = nil) -> MTLTexture? {
+    public func render(_ p: Pose, width: Int, height: Int, samples: Int = 3, shadow: Bool = true, room: (camera: RoomCamera, light: RoomLight)? = nil, look: Look = Figure.look) -> MTLTexture? {
         if texture?.width != width || texture?.height != height {
             let wanted = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
             wanted.usage = [.shaderWrite, .shaderRead]; wanted.storageMode = .shared; texture = device.makeTexture(descriptor: wanted)
         }
         guard let texture, let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { return nil }
         func f(_ value: Double) -> Float { Float(value) }
-        var scene = Scene(head: [f(p.headX), f(-p.headY), f(p.tilt * .pi / 180), f(p.color)], face: [f(p.eyes), f(p.smile), f(p.mouth), f(p.glow)], body: [f(p.wide), f(p.tall), shadow ? 1 : 0, f(p.time.truncatingRemainder(dividingBy: 3600))], look: [f(p.lookX), f(-p.lookY), f(p.lift), f(p.sway)], eye: [0, 128, 640, 0], right: [0, 0, 0, 0], up: [0, 0, 0, 0], ahead: [0, -17, -640, 0], light: [0, 1, 0, 0], lightColor: [1, 1, 1, 0], ambient: [1, 1, 1, 0], floor: [0, 0, 0, 0], middle: [Float(width) / 2, Float(height) / 2], samples: Int32(samples))
+        var scene = Scene(head: [f(p.headX), f(-p.headY), f(p.tilt * .pi / 180), f(p.color)], face: [f(p.eyes), f(p.smile), f(p.mouth), f(p.glow)], body: [f(p.wide), f(p.tall), shadow ? 1 : 0, f(p.time.truncatingRemainder(dividingBy: 3600))], look: [f(p.lookX), f(-p.lookY), f(p.lift), f(p.sway)], eye: [0, 128, 640, 0], right: [0, 0, 0, 0], up: [0, 0, 0, 0], ahead: [0, -17, -640, 0], light: [0, 1, 0, 0], lightColor: [1, 1, 1, 0], ambient: [1, 1, 1, 0], floor: [0, 0, 0, 0], tint0: .zero, tint1: .zero, tint2: .zero, size: [f(look.body), f(look.skull), 0, 0], middle: [Float(width) / 2, Float(height) / 2], samples: Int32(samples))
+        let tint = look.tint; scene.tint0 = [f(tint[0].x), f(tint[0].y), f(tint[0].z), 0]; scene.tint1 = [f(tint[1].x), f(tint[1].y), f(tint[1].z), 0]; scene.tint2 = [f(tint[2].x), f(tint[2].y), f(tint[2].z), 0]
         let scale = Float(max(240 / Double(width), 270 / Double(height))); scene.right.x = scale; scene.up.y = scale
         if surroundings == nil { let small = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: RoomLight.width, height: RoomLight.height, mipmapped: false); small.storageMode = .shared; surroundings = device.makeTexture(descriptor: small) }
         if let room {
@@ -61,8 +62,10 @@ public final class FigureRenderer: @unchecked Sendable {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Scene { float4 head, face, body, look, eye, right, up, ahead, light, lightColor, ambient, floor; float2 middle; int samples; int pad; };
+    struct Scene { float4 head, face, body, look, eye, right, up, ahead, light, lightColor, ambient, floor, tint0, tint1, tint2, size; float2 middle; int samples; int pad; };
     struct Ball { float3 center, radius; };
+    /// Carries light that is hers from the violet it was designed in to her chosen colour. White stays white.
+    static float3 hers(float3 c, constant Scene &s) { return max(float3(0), s.tint0.rgb * c.r + s.tint1.rgb * c.g + s.tint2.rgb * c.b); }
 
     static float hash(float3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
     static float noise(float3 x) {
@@ -94,7 +97,7 @@ public final class FigureRenderer: @unchecked Sendable {
     }
     /// The real room around her, as far as one webcam picture can tell.
     static float3 surround(float3 d, constant Scene &s, texture2d<float> room) {
-        if (s.ahead.w < 0.5) return studio(d);
+        if (s.ahead.w < 0.5) return hers(studio(d), s);
         constexpr sampler smooth(filter::linear, address::clamp_to_edge);
         float3 c = pow(room.sample(smooth, float2(0.5 + 0.46 * d.x, 0.5 - 0.46 * d.y)).rgb, 2.2);
         // A webcam clips bright windows; give them their strength back.
@@ -134,20 +137,20 @@ public final class FigureRenderer: @unchecked Sendable {
             float level = clamp(dot(s.ambient.rgb, float3(0.21,0.72,0.07)) / 0.42, 0.35, 1.05); float3 tintOf = s.lightColor.rgb / max(0.05, dot(s.lightColor.rgb, float3(0.333)));
             base *= level * mix(float3(1), tintOf, 0.6); base += float3(0.30,0.22,0.62) * s.floor.rgb * saturate(0.2 - 0.8 * n.y) * 0.34 + float3(0.03,0.02,0.10) * s.ambient.rgb;
         }
-        base += inside(p, d, n, me, time, glow, amount);
+        base = hers(base + inside(p, d, n, me, time, glow, amount), s);
         float3 r = reflect(d, n), seen = surround(r, s, room); float t = trace(p + n * 0.3, r, other);
-        if (t > 0) { float3 q = p + n * 0.3 + r * t, m = normalOf(q, other); seen = mix(float3(0.02,0.01,0.09), float3(0.30,0.19,0.78), saturate(dot(m, key) * 0.6 + 0.4)) + surround(reflect(r, m), s, room) * 0.06 + float3(0.35,0.18,0.8) * glow * 0.3; }
+        if (t > 0) { float3 q = p + n * 0.3 + r * t, m = normalOf(q, other); seen = hers(mix(float3(0.02,0.01,0.09), float3(0.30,0.19,0.78), saturate(dot(m, key) * 0.6 + 0.4)) + float3(0.35,0.18,0.8) * glow * 0.3, s) + surround(reflect(r, m), s, room) * 0.06; }
         float mirror = 0.045 + 0.80 * edge; float3 c = base * (1 - mirror * 0.7) + seen * mirror * (0.55 + 0.45 * open);
         // A thin film of colour toward the rim.
         float rim = pow(1 - facing, 2.6); c += (0.5 + 0.5 * cos(6.283 * (float3(0.62,0.78,0.95) + facing * 0.9))) * rim * 0.07;
-        c += float3(0.34,0.22,1.0) * rim * (0.30 + 0.6 * glow) * saturate(0.6 + n.y * 0.5);
+        c += hers(float3(0.34,0.22,1.0) * rim * (0.30 + 0.6 * glow) * saturate(0.6 + n.y * 0.5), s);
         return c;
     }
 
     kernel void thea(texture2d<float, access::write> out [[texture(0)]], texture2d<float> room [[texture(1)]], constant Scene &s [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-        const float color = s.head.w, eyes = s.face.x, smile = s.face.y, mouth = s.face.z, glow = s.face.w, time = s.body.w;
-        Ball body = { float3(s.look.w, (s.ahead.w > 0.5 ? 0.5 + s.look.z * 0.45 : 8 + s.look.z) + 52 * s.body.y, 0), float3(52 * s.body.x, 52 * s.body.y, 52 * s.body.x) };
-        Ball head = { float3(s.look.w + s.head.x, body.center.y + 52 * s.body.y + 37 + s.head.y, 4), float3(33) };
+        const float color = s.head.w, eyes = s.face.x, smile = s.face.y, mouth = s.face.z, glow = s.face.w, time = s.body.w, B = s.size.x, H = s.size.y;
+        Ball body = { float3(s.look.w, (s.ahead.w > 0.5 ? 0.5 + s.look.z * 0.45 : 8 + s.look.z) + B * s.body.y, 0), float3(B * s.body.x, B * s.body.y, B * s.body.x) };
+        Ball head = { float3(s.look.w + s.head.x, body.center.y + B * s.body.y + H + 4 + s.head.y, 4), float3(H) };
         // The head turns to look, then tilts.
         const float yaw = s.look.x * 0.075, pitch = s.look.y * 0.06 - 0.03 + (s.ahead.w > 0.5 ? 0.85 * atan2(s.eye.y - 150, length(s.eye.xz)) : 0), roll = s.head.z;
         const float3x3 turn = float3x3(float3(cos(roll),-sin(roll),0), float3(sin(roll),cos(roll),0), float3(0,0,1)) * float3x3(float3(cos(yaw),0,-sin(yaw)), float3(0,1,0), float3(sin(yaw),0,cos(yaw))) * float3x3(float3(1,0,0), float3(0,cos(pitch),-sin(pitch)), float3(0,sin(pitch),cos(pitch)));
@@ -169,11 +172,11 @@ public final class FigureRenderer: @unchecked Sendable {
                     if (mouth > 0.04) { float2 k = (q - float2(0, -14.5)) / float2(2.4 + mouth * 4.2, 1.2 + mouth * 5.2); float m = length(k), dist = (m - 1) * m / max(0.001, length(k / float2(2.4 + mouth * 4.2, 1.2 + mouth * 5.2))), show = smoothstep(0.04, 0.12, mouth); lit = max(lit, (1 - smoothstep(-0.45, 0.45, dist)) * show); halo += exp(-max(dist, 0.0) * 0.42) * show; }
                 }
                 // Lights set just under the glass: a soft halo, a bright face, and the studio still reflecting over them.
-                float awake = 0.45 + 0.55 * color; c += float3(0.42,0.27,1.0) * halo * 0.20 * awake;
+                float awake = 0.45 + 0.55 * color; c += hers(float3(0.42,0.27,1.0) * halo * 0.20 * awake, s);
                 c = mix(c, float3(2.6,2.5,3.0) * awake, lit) + lit * surround(reflect(d, n), s, room) * 0.03;
             } else if (tb > 0) {
                 float3 p = eye + d * tb, n = normalOf(p, body); c = glass(p, d, n, body, head, time, glow, 1.0, s, room);
-                c += float3(0.34,0.2,0.9) * 0.10 * (0.4 + glow) * pow(saturate(1 - length(p - head.center) / 95), 2.0);
+                c += hers(float3(0.34,0.2,0.9) * 0.10 * (0.4 + glow) * pow(saturate(1 - length(p - head.center) / (H + 62)), 2.0), s);
             } else if (s.ahead.w > 0.5) {
                 // Real floor: contact darkness, a shadow cast away from the window, and her own light.
                 float dark = 0; float3 light = 0;
@@ -184,14 +187,14 @@ public final class FigureRenderer: @unchecked Sendable {
                     float directed = saturate(length(s.light.xz) * 1.3); dark = 1 - (1 - saturate(hidden) * min(0.95, 0.86 * s.light.w)) * (1 - s.light.w * cast * fade * (0.12 + 0.42 * directed));
                     light = float3(0.50,0.36,1.0) * glow * 1.1 * body.radius.x * body.radius.x * body.center.y / (nb * nb * nb);
                 }
-                float3 near = eye + d * dot(body.center - eye, d); light += float3(0.50,0.38,1.0) * glow * 0.16 * pow(saturate(1 - length(near - body.center) / 105), 2.0);
+                float3 near = eye + d * dot(body.center - eye, d); light += float3(0.50,0.38,1.0) * glow * 0.16 * pow(saturate(1 - length(near - body.center) / (B + 53)), 2.0); light = hers(light, s);
                 float3 l = saturate(light * 0.55); a = saturate(dark + max3(l.x, l.y, l.z) * 0.6 * (1 - dark)); total += float4(min(l, a), a); continue;
             } else {
                 // Around her: a soft aura, a contact shadow and coloured light on the ground.
-                float high = saturate(s.look.z / 34); float2 g = (at - float2(s.look.w, 2.5)) / (float2(50, 6.5) * mix(1.0, 0.72, high)); float dark = s.body.z * mix(0.66, 0.34, high) * exp(-dot(g, g) * 1.5), spill = s.body.z * exp(-dot(g, g) * 0.8) * (0.14 + 0.5 * glow);
-                float aura = pow(saturate(1 - length((at - body.center.xy) / float2(118, 100))), 2.2) * (0.18 + 0.85 * glow) + pow(saturate(1 - length((at - head.center.xy) / 66)), 2.0) * (0.10 + 0.4 * glow);
-                float light = saturate(aura * 0.75 + spill * 0.5); float3 violet = float3(0.60,0.47,1.0);
-                a = saturate(dark + light * (1 - dark)); total += float4(violet * light, a); continue;
+                float high = saturate(s.look.z / 34); float2 g = (at - float2(s.look.w, 2.5)) / (float2(50, 6.5) * (B / 52) * mix(1.0, 0.72, high)); float dark = s.body.z * mix(0.66, 0.34, high) * exp(-dot(g, g) * 1.5), spill = s.body.z * exp(-dot(g, g) * 0.8) * (0.14 + 0.5 * glow);
+                float aura = pow(saturate(1 - length((at - body.center.xy) / (float2(118, 100) * (B / 52)))), 2.2) * (0.18 + 0.85 * glow) + pow(saturate(1 - length((at - head.center.xy) / (2 * H))), 2.0) * (0.10 + 0.4 * glow);
+                float light = saturate(aura * 0.75 + spill * 0.5); float3 own = min(float3(1), pow(hers(pow(float3(0.60,0.47,1.0), 2.2), s), 1 / 2.2));
+                a = saturate(dark + light * (1 - dark)); total += float4(own * light, a); continue;
             }
             c = tone(c * 1.08); total += float4(pow(c, 1 / 2.2), 1);
         }

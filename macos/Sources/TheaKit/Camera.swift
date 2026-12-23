@@ -77,6 +77,10 @@ public struct FigureComposer {
     /// Where she stands. Changed by dragging her in the preview.
     @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement") } }
     @Published public var previewing = false { didSet { update() } }
+    /// Kept on this Mac, so it works at once and never appears on another Mac by surprise.
+    @Published public var bannerOn: Bool { didSet { defaults.set(bannerOn, forKey: "camera.banner"); drawBanner() } }
+    var banner = Banner() { didSet { if banner != oldValue { drawBanner() } } }
+    private func drawBanner() { engine.banner = bannerOn ? banner.image().map { CIImage(cgImage: $0) } : nil }
     /// What Thea is doing, shown by her figure.
     var mood: Mood { get { engine.mood } set { engine.mood = newValue } }
     private let speech: SpeechLevel, defaults: UserDefaults, engine = CameraEngine()
@@ -88,10 +92,10 @@ public struct FigureComposer {
     nonisolated static let extensionID = "dev.bensinclair.thea.camera"
 
     public init(speech: SpeechLevel, defaults: UserDefaults = .standard) {
-        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""
+        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner")
         placement = defaults.data(forKey: "camera.placement").flatMap { try? JSONDecoder().decode(Placement.self, from: $0) } ?? Placement()
         super.init()
-        engine.placement = placement.valid
+        engine.placement = placement.valid; drawBanner()
         following = speech.$value.sink { [engine] in engine.level = $0 }
         engine.onPicture = { [weak self] picture in Task { @MainActor in if self?.previewing == true { self?.picture = picture } } }
     }
@@ -163,7 +167,8 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let composer = FigureComposer(), context = CIContext(options: [.cacheIntermediates: false])
     // Everything below is touched only on `queue`, apart from these locked values.
     private let lock = NSLock()
-    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false
+    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false, _banner: CIImage?
+    var banner: CIImage? { get { lock.withLock { _banner } } set { lock.withLock { _banner = newValue } } }
     var level: Float { get { lock.withLock { _level } } set { lock.withLock { _level = newValue } } }
     var mood: Mood { get { lock.withLock { _mood } } set { lock.withLock { _mood = newValue } } }
     var placement: Placement { get { lock.withLock { _placement } } set { lock.withLock { _placement = newValue } } }
@@ -213,7 +218,9 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             if wantsPeople { findPeople(in: latest) }
         }
         let pose = animator.step(mood, level: Double(level), time: CACurrentMediaTime())
-        let image = composer.image(webcam: webcam, pose: pose, placement: placement, light: light, people: seen?.people)
+        var image = composer.image(webcam: webcam, pose: pose, placement: placement, light: light, people: seen?.people)
+        // Last, so nobody and nothing in the room can cover it.
+        if let banner { image = banner.transformed(by: CGAffineTransform(translationX: 0, y: FigureComposer.size.height - banner.extent.height)).composited(over: image) }
         if let target, let buffer = render(image) { target.send(buffer) }
         // The preview does not need every frame.
         if preview, count % 2 == 0, let picture = context.createCGImage(image, from: CGRect(origin: .zero, size: FigureComposer.size)) { onPicture(picture) }

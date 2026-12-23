@@ -387,6 +387,14 @@ upright edges and picks clear floor; light can also be set by hand. Drag her in 
 `TheaProbe room DIRECTORY PICTURE` tries it on a still. **This Mac** can also float
 her above other windows.
 
+**Appearance** sets the colour of her glass and the size of her head, or ask her. The
+server keeps both (`GET`/`POST /api/style`) and tells every connected app at once. Only
+light that is hers is recoloured, so highlights and reflections stay natural.
+
+The **banner** is a notice across the top of Thea Camera, "Thea is active in this meeting"
+unless changed. Its words, colour, shape and size are kept with her look; whether it is
+showing is kept on each Mac and can be switched from the menu.
+
 **Her look** lives in `Sources/TheaFigure`: one pose model and a Metal ray tracer
 that draws her in the menu, on the webcam and in the app icon, with a flat
 fallback where there is no GPU. She is shown asleep whenever she cannot hear.

@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import { redact, type Approvals } from "@thea/policy";
 export {jobTools, JOB_TOOLS} from "./jobs.js";
 export {scheduleTools,SCHEDULE_TOOLS} from "./schedule.js";
-export {memoryTools,MEMORY_TOOLS} from "./memory.js";
+export {memoryTools,MEMORY_TOOLS,lookTools,LOOK_TOOLS} from "./memory.js";
 export {Evolution,evolutionTools,EVOLVE_TOOLS,type EvolutionOptions} from "./evolve.js";
 const exec = promisify(execFile);
 export async function repoStatus(cwd: string, period: "today" | "yesterday" | "recent", signal?: AbortSignal, now = new Date()) {
