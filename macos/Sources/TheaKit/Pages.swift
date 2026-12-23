@@ -235,14 +235,17 @@ struct DevicesPage: View {
             Row("She speaks on") { Picker("", selection: $audio.speaker) { Text("Same as Mac").tag(""); ForEach(audio.speakers) { Text($0.name).tag($0.id) } }.labelsHidden().frame(width: 260) }
             if audio.waitsForNextCall { Caution("This starts with your next call to Thea.") }
         }
+        Block("Meetings") {
+            SwitchRow("Meeting mode", "She stays quiet unless named, and only follows your microphone.", Binding(get: { model.meeting }, set: { model.setMeeting($0) }))
+            if on, audio.usedByApp, !model.meeting { Caution("Anyone she can hear can give her instructions.") }
+            if on, model.meeting { Hint("Wear headphones, so she can tell you from everyone else.") }
+        }
         Block("In other apps", "Bring Thea into Teams, Zoom and other calls.") {
-            SwitchRow("Use Thea in other apps", busy ? "End your call with Thea to change this." : !audio.installed ? "Adds Thea Mic and Thea Speaker to your Mac. Needs your password, and sound stops for a moment." : on ? "Choose Thea Mic and Thea Speaker in the other app's sound settings." : "Thea Mic and Thea Speaker are installed, but silent while this is off.", Binding(get: { on }, set: { audio.setVirtualDevices($0) })).disabled(busy)
+            SwitchRow("Use Thea in other apps", busy ? "End your call with Thea to change this." : !audio.installed ? "Adds Thea Mic and Thea Speaker to your Mac. Needs your password, and sound stops for a moment." : on ? "Choose Thea Mic and Thea Speaker in the other app. Meeting mode then turns on by itself." : "Thea Mic and Thea Speaker are installed, but silent while this is off.", Binding(get: { on }, set: { audio.setVirtualDevices($0) })).disabled(busy)
             if on {
                 Row("Thea Mic", "Your microphone and Thea's voice.") { if audio.running { level(audio.meetingLevel) } }
                 Row("Thea Speaker", "What you hear, and what Thea hears.") { EmptyView() }
                 SwitchRow("Others hear Thea", $audio.othersHearThea); SwitchRow("Thea hears the other app", $audio.theaHearsMeeting)
-                if model.meeting || !audio.usedByApp { Hint("Meeting mode turns on by itself while another app uses these. Thea stays quiet unless someone says her name, and only your microphone can make her do things. Wear headphones: if the meeting reaches your microphone, she may not recognise you.") }
-                else { Caution("Meeting mode is off, so anyone she can hear can give her instructions.") }
             }
             if audio.installed { Row("Remove from this Mac", "Takes Thea Mic and Thea Speaker away.") { Button("Remove") { audio.uninstall() }.disabled(busy) } }
         }
