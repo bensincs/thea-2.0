@@ -82,7 +82,10 @@ public struct Pose: Equatable {
 public struct Animator {
     private var pose = Pose.still(.asleep), speed: [PartialKeyPath<Pose>: Double] = [:], last: Double?
     public init() {}
-    public mutating func step(_ mood: Mood, level: Double, time: Double) -> Pose {
+    /// Slower than life only while filming, where drawing a window takes longer than a frame.
+    nonisolated(unsafe) public static var pace = 1.0
+    public mutating func step(_ mood: Mood, level: Double, time clock: Double) -> Pose {
+        let time = clock * Self.pace
         let dt = min(0.1, max(0, time - (last ?? time))); last = time
         let want = Pose.target(mood, level: min(1, max(0, level)), time: time), pieces = max(1, Int((dt * 240).rounded(.up))), h = dt / Double(pieces)
         /// Lower `calm` wobbles more; 1 never overshoots.

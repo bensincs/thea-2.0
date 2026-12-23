@@ -29,7 +29,10 @@ import WebRTC
 }
 
 /// Looks like the front window, so switches and buttons are in colour.
-final class FrontWindow: NSWindow { override var isKeyWindow: Bool { true }; override var isMainWindow: Bool { true } }
+final class FrontWindow: NSWindow {
+    override var isKeyWindow: Bool { true }; override var isMainWindow: Bool { true }; override var canBecomeKey: Bool { true }
+    @objc(_hasActiveAppearance) dynamic func active() -> Bool { true }; @objc(_hasKeyAppearance) dynamic func key() -> Bool { true }; @objc(_hasActiveControls) dynamic func controls() -> Bool { true }
+}
 @MainActor func render(_ view: some View, size: NSSize?, dark: Bool = true, to path: String) async throws {
     let host = NSHostingView(rootView: view)
     host.frame = NSRect(origin: .zero, size: size ?? host.fittingSize)
@@ -170,6 +173,7 @@ final class FrontWindow: NSWindow { override var isKeyWindow: Bool { true }; ove
     if args.count >= 3, args[1] == "soak" { try await soak(rounds: Int(args[2])!); return }
     guard args.count >= 4 else { print("Usage: TheaProbe live|render|route BASE_URL DIRECTORY"); exit(2) }
     let api = API(base: URL(string: args[2])!), dir = args[3], audio = ProbeAudioDevice()
+    if args[1] == "film" { try await film(api: api, args: args); return }
     if args[1] == "route" { try await route(api: api, dir: dir); return }
     let voice = VoiceClient(api: api, factory: audio.makeFactory()), model = AppModel(api: api, voice: voice)
     voice.requestMicrophone = { true }

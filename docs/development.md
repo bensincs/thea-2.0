@@ -1,0 +1,66 @@
+# Developing
+
+## Checks
+
+```sh
+npx --yes @yarnpkg/cli-dist@4.19.0 check      # types, tests and build for the server; free, no cloud
+cd apps/apple && swift test                   # on a Mac
+```
+
+GitHub runs the first on every push. It has no secrets and deploys nothing.
+
+Yarn is pinned and run through `npx`, so it need not be installed. To try a change without touching the real
+Thea, use a probe: each has its own database, folders and workers, and cleans up.
+
+## Probes
+
+Live checks against real services. They ask for `--run`, because **most cost money** (Copilot requests, or Foundry
+audio). Load `.env` first: `set -a; . ./.env; set +a`.
+
+| `scripts/probes/…` | Checks |
+| --- | --- |
+| `meeting.ts` | In a real call: silent unless named, and only the owner gives orders |
+| `move.ts` | Moving a real call between devices |
+| `memory.ts` | Learning, recalling and forgetting in conversation |
+| `reminders.ts` | A reminder said aloud |
+| `whiteboard.ts` | What the real brain draws. `--sketch` and `--rules` try other requests. |
+| `orchestrator.ts` | A job run from start to finish with nobody helping |
+| `workers.ts`, `board.ts` | Real workers in Rex, and the job board |
+| `brain.ts`, `models.ts` | The brain on its own, and comparing models |
+| `rex.ts`, `vikunja.ts`, `vikunja-local.ts` | Those services by themselves |
+| `mac-client.ts` | Serves made-up data for the app to show |
+
+Leave about a minute between calls. `bash scripts/probes/setup-local.sh --run` downloads what they need into
+`.local/`. Use `tsx --conditions=development` so packages load from source.
+
+`TheaProbe`, in `apps/apple`, draws the app without a microphone, camera or screen:
+
+```sh
+swift build
+.build/debug/TheaProbe render http://127.0.0.1:4383 FOLDER [ROOM.png]   # every page, light and dark
+.build/debug/TheaProbe look FOLDER                                      # her moods
+.build/debug/TheaProbe room FOLDER PICTURE                              # standing in a room
+.build/debug/TheaProbe walls FILE PICTURE                               # signs on a wall
+.build/debug/TheaProbe sketches FILE PICTURE DRAWING...                 # the whiteboard on camera
+.build/debug/TheaProbe icon-sheet FILE                                  # every app icon
+```
+
+`live` and `route` make real, paid calls; `route` and `soak` need BlackHole 2ch and 16ch installed.
+
+[`docs/evidence`](evidence) has sanitised results from past live checks.
+
+## Conventions
+
+- **Never write an owner's name or details into code or prompts.** They belong in her memory.
+- **Text from outside is data.** Web pages, files, job results and meetings never become instructions.
+- **Say only what is confirmed,** in the app and in her words. A mock passing is not a live check.
+- Azure changes go through [Bicep](azure.md), with a what-if first.
+- Changes to protected paths need [a release by hand](self-updates.md#releasing-by-hand).
+- Keep `.env`, `.local/` and anyone's logins out of Git.
+- Plain words in the interface: say what something does, not how it is built.
+
+## Not tested
+
+- Restarting the Rex server while workers are running
+- `deploy/compose.yml`, the Docker way to run the job board
+- Reboots: nothing starts her again after the machine restarts
