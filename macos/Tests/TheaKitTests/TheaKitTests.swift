@@ -78,6 +78,10 @@ final class TheaKitTests: XCTestCase {
     func testLookKeepsHerHeightAndHerOriginalColour() {
         for head in [0.4, 0.635, 1.2] { let look = Look(head: head); XCTAssertEqual(look.body + look.skull, 85, accuracy: 0.001); XCTAssertEqual(look.skull / look.body, head, accuracy: 0.001) }
         XCTAssertEqual(Look().body, 52, accuracy: 0.05); XCTAssertEqual(Look(color: "nonsense", head: 9).valid, Look(head: 1.2)); XCTAssertEqual(Look.hex(Look.rgb("#2FD3C4")!), "#2FD3C4")
+        for color in ["#FFFFFF", "#FFC53D", "#2FD3C4", "#000000", "#23262F", "#FF5C8A", "#0000FF"] {
+            func light(_ c: SIMD3<Double>) -> Double { 0.2126 * pow(c.x, 2.2) + 0.7152 * pow(c.y, 2.2) + 0.0722 * pow(c.z, 2.2) }
+            let look = Look(color: color); XCTAssertGreaterThan(1.05 / (light(look.accent) + 0.05), 4.4, "white words on \(color)"); XCTAssertGreaterThan((light(look.accent) + 0.05) / 0.056, 1.9, "\(color) shows on the window"); XCTAssertGreaterThan((light(look.pale) + 0.05) / 0.056, 7, "\(color) words")
+        }
         let white = Look(color: "#2FD3C4").paint(SIMD3(1, 1, 1)); XCTAssertEqual(white.min(), 1, accuracy: 0.001, "highlights stay white")
         XCTAssertEqual(Banner.ink(on: "#FFB020"), .black); XCTAssertEqual(Banner.ink(on: "#16181F"), .white)
         var long = Banner(); long.text = String(repeating: "word ", count: 24); long.size = 1.8; XCTAssertEqual(long.image()?.width, 1280); XCTAssertLessThan(long.image()!.height, 110)

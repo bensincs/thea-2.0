@@ -18,10 +18,9 @@ struct VideoPreview: NSViewRepresentable {
 /// The menu: talk to her, and the few switches worth reaching for mid-meeting. Everything else is in the window.
 public struct Popover: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var camera: TheaCamera
     @ObservedObject private var audio: DeviceAudio
     let openWindow: () -> Void, quit: () -> Void
-    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; camera = model.camera; audio = model.audio; self.openWindow = openWindow; self.quit = quit }
+    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; audio = model.audio; self.openWindow = openWindow; self.quit = quit }
     private var waiting: Bool { !model.online || (model.cooldown > 0 && !model.inCall) }
     private var inOtherApp: Bool { audio.enabled && audio.usedByApp }
     private var attention: Int { model.needsYou.count + model.approvals.count }
@@ -39,7 +38,6 @@ public struct Popover: View {
             VStack(spacing: 0) {
                 if model.inCall || inOtherApp { row("Meeting mode", "person.2.fill", Binding(get: { model.meeting }, set: { model.setMeeting($0) })) }
                 if inOtherApp { row("Others hear Thea", "speaker.wave.2.fill", $audio.othersHearThea) }
-                if camera.installed { row("Camera banner", "exclamationmark.triangle.fill", $camera.bannerOn) }
             }.background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 12).padding(.top, 14)
             if model.brain?.state == "working" { link("She is working on something", "Stop") { model.act("/api/brain/stop") } }
             if attention > 0 { link("\(attention) thing\(attention == 1 ? " needs" : "s need") you", "Open", openWindow) }
@@ -62,9 +60,9 @@ public struct Popover: View {
         Button(action: action) { Label(title, systemImage: symbol).font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 38).background(accent, in: RoundedRectangle(cornerRadius: 11)) }.buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.45)
     }
     private func row(_ title: String, _ symbol: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { HStack(spacing: 9) { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on.wrappedValue ? violet : .secondary).frame(width: 18); Text(title).font(.system(size: 13)) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).controlSize(.mini).padding(.horizontal, 11).padding(.vertical, 9)
+        Toggle(isOn: on) { HStack(spacing: 9) { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on.wrappedValue ? pale : .secondary).frame(width: 18); Text(title).font(.system(size: 13)) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch).controlSize(.mini).padding(.horizontal, 11).padding(.vertical, 9)
     }
-    private func link(_ text: String, _ action: String, _ run: @escaping () -> Void) -> some View { HStack { Circle().fill(.orange).frame(width: 6, height: 6); Text(text); Spacer(); Button(action, action: run).buttonStyle(.plain).foregroundStyle(violet).fontWeight(.medium) }.font(.system(size: 12)).padding(.horizontal, 18).padding(.top, 11) }
+    private func link(_ text: String, _ action: String, _ run: @escaping () -> Void) -> some View { HStack { Circle().fill(.orange).frame(width: 6, height: 6); Text(text); Spacer(); Button(action, action: run).buttonStyle(.plain).foregroundStyle(pale).fontWeight(.medium) }.font(.system(size: 12)).padding(.horizontal, 18).padding(.top, 11) }
     private var hint: String? {
         if !model.online { return "Looking for \(model.server.host ?? "her server")…" }
         if model.elsewhere != nil { return model.elsewhereHint }
@@ -80,7 +78,7 @@ struct JobRow: View {
     var compact = false
     @State private var open = false
     @State private var answer = ""
-    private var color: Color { switch job.column { case .needsYou: .orange; case .running: violet; case .ready: .gray; case .done: .green } }
+    private var color: Color { switch job.column { case .needsYou: .orange; case .running: pale; case .ready: .gray; case .done: .green } }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { open.toggle() } label: {
@@ -238,7 +236,7 @@ struct MemoryPage: View {
             ForEach(Self.groups, id: \.0) { kind, title in
                 let items = identity.memories.filter { $0.kind == kind }.reversed()
                 if !items.isEmpty {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(violet).padding(.top, 4)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(pale).padding(.top, 4)
                     ForEach(Array(items)) { item in HStack(alignment: .top) { Text(item.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true); Spacer(); Button("Forget") { send(["forget": item.id], to: "/api/memories") }.controlSize(.small).disabled(busy).accessibilityLabel("Forget: \(item.text)") } }
                 }
             }

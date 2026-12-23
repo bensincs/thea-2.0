@@ -103,7 +103,7 @@ private struct Sidebar: View {
         let chosen = page == target
         return Button { page = target } label: {
             HStack(spacing: 9) {
-                Image(systemName: target.symbol).font(.system(size: 13)).foregroundStyle(chosen ? .white : violet).frame(width: 20)
+                Image(systemName: target.symbol).font(.system(size: 13)).foregroundStyle(chosen ? .white : pale).frame(width: 20)
                 Text(target.rawValue).font(.system(size: 13, weight: chosen ? .semibold : .regular)); Spacer(minLength: 0)
                 mark(target)
             }.padding(.horizontal, 10).padding(.vertical, 7).background(chosen ? accent.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
@@ -135,7 +135,7 @@ struct TodayPage: View {
                 ForEach(model.needsYou) { job in line(job.id, model.approvals.isEmpty ? model.needsYou.first?.id : nil) { JobRow(job: job, model: model) } }
             }
         }
-        if !active.isEmpty { Panel("Working on", symbol: "gearshape.2.fill", color: violet) { ForEach(active) { job in line(job.id, active.first?.id) { JobRow(job: job, model: model) } } } }
+        if !active.isEmpty { Panel("Working on", symbol: "gearshape.2.fill", color: pale) { ForEach(active) { job in line(job.id, active.first?.id) { JobRow(job: job, model: model) } } } }
         if !reminders.isEmpty {
             Panel("Coming up", symbol: "bell.fill", color: Color(red: 0.5, green: 0.75, blue: 1)) {
                 ForEach(reminders) { item in line(String(item.id), reminders.first.map { String($0.id) }) { HStack(alignment: .top) {
@@ -148,11 +148,11 @@ struct TodayPage: View {
             Panel("Finished", symbol: "checkmark.circle.fill", color: .green) {
                 let shown = all ? finished : Array(finished.prefix(4))
                 ForEach(shown) { job in line(job.id, shown.first?.id) { JobRow(job: job, model: model) } }
-                if finished.count > 4 { Button(all ? "Show fewer" : "Show all \(finished.count)") { all.toggle() }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(violet).padding(.top, 4) }
+                if finished.count > 4 { Button(all ? "Show fewer" : "Show all \(finished.count)") { all.toggle() }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(pale).padding(.top, 4) }
             }
         }
         if waiting == 0, active.isEmpty, reminders.isEmpty {
-            Panel("Try asking her", symbol: "sparkles", color: violet) { ForEach(["“Remind me at five to call my sister.”", "“Every weekday at eight, tell me what's on today.”", "“Look into this for me and tell me when you're done.”"], id: \.self) { Text($0).foregroundStyle(.secondary).padding(.vertical, 2) } }
+            Panel("Try asking her", symbol: "sparkles", color: pale) { ForEach(["“Remind me at five to call my sister.”", "“Every weekday at eight, tell me what's on today.”", "“Look into this for me and tell me when you're done.”"], id: \.self) { Text($0).foregroundStyle(.secondary).padding(.vertical, 2) } }
         }
         if let autonomy = model.autonomy, autonomy.enabled {
             HStack(spacing: 8) {
@@ -191,6 +191,7 @@ struct ConversationPage: View {
 }
 
 struct MacPage: View {
+    @ObservedObject private var appearance = Appearance.shared
     @AppStorage("animate") private var animate = true
     @AppStorage(FloatingThea.shownKey) private var floating = false
     @AppStorage(FloatingThea.sizeKey) private var size = FloatingThea.defaultSize
@@ -201,7 +202,7 @@ struct MacPage: View {
             Divider().opacity(0.4)
             option("Keep her moving", "Animates her even when your Mac is set to reduce motion.", $animate)
         }.font(.system(size: 13)).card()
-        Panel("Shortcuts", symbol: "keyboard", color: violet) { shortcut("⌃⌥T", "Talk, then mute and unmute"); shortcut("⌃⌥M", "Hide Thea's voice from other people in a meeting") }
+        Panel("Shortcuts", symbol: "keyboard", color: pale) { shortcut("⌃⌥T", "Talk, then mute and unmute"); shortcut("⌃⌥M", "Hide Thea's voice from other people in a meeting") }
     }
     private func option(_ title: String, _ detail: String, _ on: Binding<Bool>) -> some View { Toggle(isOn: on) { VStack(alignment: .leading, spacing: 3) { Text(title).font(.system(size: 14, weight: .semibold)); Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch) }
     private func shortcut(_ keys: String, _ meaning: String) -> some View { HStack(spacing: 12) { Text(keys).font(.system(size: 12, weight: .semibold, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 6)); Text(meaning) } }
@@ -215,7 +216,7 @@ struct UpdatesPage: View {
         if updates.isEmpty { Text("None yet. Ask her to change something about herself.").foregroundStyle(.secondary) }
         ForEach(updates) { item in
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) { Text(item.goal).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true); Spacer(); StatusPill(text: item.state.replacingOccurrences(of: "_", with: " ").capitalized, color: item.state == "live" ? .green : ["failed", "rolled_back"].contains(item.state) ? .orange : violet) }
+                HStack(alignment: .top) { Text(item.goal).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true); Spacer(); StatusPill(text: item.state.replacingOccurrences(of: "_", with: " ").capitalized, color: item.state == "live" ? .green : ["failed", "rolled_back"].contains(item.state) ? .orange : pale) }
                 Text((item.tests?.passed == true ? "Checks passed" : "Checks pending") + (item.trial?.passed == true ? " · Trial passed" : " · Trial pending") + (item.commit.map { " · " + $0.prefix(8) } ?? "")).font(.system(size: 12)).foregroundStyle(.secondary)
                 if let text = item.error { Text(text).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
                 if let by = item.approvedBy { Text("Decision by \(by): \(item.reason ?? "")").font(.system(size: 12)).foregroundStyle(.secondary) }

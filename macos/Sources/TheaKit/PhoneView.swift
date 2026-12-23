@@ -18,8 +18,8 @@ public struct PhoneView: View {
             ink.ignoresSafeArea()
             if ready { TalkPage(model: model) { editing = true } } else { ServerPage(model: model) { ready = true } }
         }
-        .foregroundStyle(.white).tint(violet).preferredColorScheme(.dark)
-        .sheet(isPresented: $editing) { ZStack { ink.ignoresSafeArea(); ServerPage(model: model) { editing = false } }.foregroundStyle(.white).tint(violet).preferredColorScheme(.dark) }
+        .foregroundStyle(.white).tint(pale).preferredColorScheme(.dark)
+        .sheet(isPresented: $editing) { ZStack { ink.ignoresSafeArea(); ServerPage(model: model) { editing = false } }.foregroundStyle(.white).tint(pale).preferredColorScheme(.dark) }
         .onAppear { if ready { model.start() } else { model.tailnet.resume() }; answer() }
         .onChange(of: request.asked) { answer() }
         .onChange(of: phase) { if phase == .active, ready { model.reconnect() }; if phase == .background { model.voice.leaveCamera() } }
@@ -47,14 +47,14 @@ struct TalkPage: View {
             Group {
                 if model.inCall {
                     HStack(spacing: 30) {
-                        RoundButton(title: model.muted ? "Unmute" : "Mute", symbol: model.muted ? "mic.slash.fill" : "mic.fill", fill: model.muted ? violet.opacity(0.45) : .white.opacity(0.12), action: model.talk)
-                        RoundButton(title: model.share.source == .camera ? "Stop camera" : "Camera", symbol: model.share.source == .camera ? "video.fill" : "video", fill: model.share.source == .camera ? violet.opacity(0.45) : .white.opacity(0.12)) { model.toggleShare(.camera) }.disabled(model.share.busy)
+                        RoundButton(title: model.muted ? "Unmute" : "Mute", symbol: model.muted ? "mic.slash.fill" : "mic.fill", fill: model.muted ? pale.opacity(0.45) : .white.opacity(0.12), action: model.talk)
+                        RoundButton(title: model.share.source == .camera ? "Stop camera" : "Camera", symbol: model.share.source == .camera ? "video.fill" : "video", fill: model.share.source == .camera ? pale.opacity(0.45) : .white.opacity(0.12)) { model.toggleShare(.camera) }.disabled(model.share.busy)
                         RoundButton(title: "End", symbol: "phone.down.fill", fill: Color(red: 0.85, green: 0.25, blue: 0.3), action: model.hangUp)
                     }
                 } else if model.elsewhere != nil {
-                    RoundButton(title: "Continue here", symbol: "phone.arrow.down.left.fill", fill: Color(red: 0.46, green: 0.36, blue: 0.85), action: model.moveHere).disabled(!model.canMoveHere).accessibilityHint("Ends the call on the other device")
+                    RoundButton(title: "Continue here", symbol: "phone.arrow.down.left.fill", fill: accent, action: model.moveHere).disabled(!model.canMoveHere).accessibilityHint("Ends the call on the other device")
                 } else {
-                    RoundButton(title: "Talk", symbol: "mic.fill", fill: Color(red: 0.46, green: 0.36, blue: 0.85), action: model.talk).disabled(waiting || model.state == .connecting)
+                    RoundButton(title: "Talk", symbol: "mic.fill", fill: accent, action: model.talk).disabled(waiting || model.state == .connecting)
                 }
             }.frame(height: 110).padding(.top, 14).padding(.bottom, 20)
         }
@@ -103,7 +103,7 @@ struct ServerPage: View {
     init(model: AppModel, done: @escaping () -> Void) { self.model = model; tailnet = model.tailnet; self.done = done }
     private var busy: Bool { checking || model.searching || (tailnet.wanted && !tailnet.running) }
     private var page: URL? { tailnet.status.url.flatMap(URL.init) }
-    private let button = Color(red: 0.46, green: 0.36, blue: 0.85)
+    private var button: Color { accent }
     var body: some View {
         VStack(spacing: 16) {
             Spacer()

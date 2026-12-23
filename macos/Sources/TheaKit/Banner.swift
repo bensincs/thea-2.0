@@ -14,7 +14,8 @@ public struct Style: Codable, Equatable { public var look = Look(), banner = Ban
 @MainActor final class Appearance: ObservableObject { static let shared = Appearance(); @Published var look = Look.standard { didSet { Figure.look = look } } }
 
 extension Color {
-    init(hex: String) { let c = Look.rgb(hex) ?? SIMD3(repeating: 0.5); self.init(.sRGB, red: c.x, green: c.y, blue: c.z) }
+    init(rgb c: SIMD3<Double>) { self.init(.sRGB, red: c.x, green: c.y, blue: c.z) }
+    init(hex: String) { self.init(rgb: Look.rgb(hex) ?? SIMD3(repeating: 0.5)) }
 }
 #if os(macOS)
 import AppKit
@@ -53,7 +54,7 @@ struct BannerCard: View {
     private static let colors = ["#FFB020", "#E5484D", "#2F9E5B", "#3E7BFA", "#8E5CF7", "#16181F", "#FFFFFF"]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: $camera.bannerOn) { VStack(alignment: .leading, spacing: 3) { Text("Banner").font(.system(size: 14, weight: .semibold)); Text("A notice across the top of Thea Camera, so everyone knows she is there. You can switch it from the menu bar too.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
+            Toggle(isOn: $camera.bannerOn) { VStack(alignment: .leading, spacing: 3) { Text("Banner").font(.system(size: 14, weight: .semibold)); Text("A notice across the top of Thea Camera, so everyone knows she is there.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
             if !camera.previewing, let art = banner.image() {
                 ZStack(alignment: .top) { LinearGradient(colors: [Color(white: 0.34), Color(white: 0.22)], startPoint: .top, endPoint: .bottom); Image(decorative: art, scale: 1).resizable().scaledToFit() }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
             }

@@ -124,6 +124,7 @@ import WebRTC
         try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover.png")
         model.previewCall(true); try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover-call.png"); model.previewCall(false)
         try await render(Popover(model: AppModel(defaults: UserDefaults(suiteName: "thea-probe")!), openWindow: {}, quit: {}), size: nil, to: dir + "/popover-off.png")
+        for (i, color) in ["#A082FF", "#FFC53D", "#2FD3C4", "#E9ECF5", "#23262F", "#FF5C8A"].enumerated() { model.restyle { $0.look.color = color }; try await render(MainWindow(model: model, page: .today), size: NSSize(width: 920, height: 700), to: dir + "/tone-\(i).png") }
         // Her colour and the banner, as someone would set them.
         model.restyle { $0.look = Look(color: "#2FD3C4", head: 0.85) }; model.camera.bannerOn = true
         for (name, change) in [("bar", { (b: inout Banner) in }), ("pill", { $0.shape = .pill; $0.color = "#E5484D"; $0.text = "Notes are being taken by Thea, an AI assistant" }), ("long", { $0.color = "#16181F"; $0.size = 1.8; $0.icon = false; $0.text = String(repeating: "A very long warning ", count: 6) })] as [(String, (inout Banner) -> Void)] { var banner = Banner(); change(&banner); if let art = banner.image() { try NSBitmapImageRep(cgImage: art).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/banner-\(name).png")) } }

@@ -1,7 +1,10 @@
 import SwiftUI
 import TheaFigure
 
-let violet = Color(red: 0.76, green: 0.69, blue: 1), ink = Color(red: 0.07, green: 0.07, blue: 0.11), accent = Color(red: 0.46, green: 0.36, blue: 0.85)
+let ink = Color(red: 0.07, green: 0.07, blue: 0.11)
+/// The app wears her colour. Views that watch the model or `Appearance` follow it at once.
+@MainActor var accent: Color { Color(rgb: Appearance.shared.look.accent) }
+@MainActor var pale: Color { Color(rgb: Appearance.shared.look.pale) }
 
 /// How loudly Thea is speaking right now, 0...1. Separate from AppModel so it can change often.
 @MainActor public final class SpeechLevel: ObservableObject { @Published public internal(set) var value: Float = 0 }
@@ -32,7 +35,7 @@ public struct TheaView: View {
 
 struct CallButton: View {
     let title: String, symbol: String
-    var active = false, tint = violet
+    var active = false, tint = pale
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     var body: some View {

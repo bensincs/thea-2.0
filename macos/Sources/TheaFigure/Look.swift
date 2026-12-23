@@ -42,5 +42,18 @@ public struct Look: Codable, Equatable, Sendable {
         func part(_ n: Double) -> Double { let k = (n + hue).truncatingRemainder(dividingBy: 6); return high * (1 - s * max(0, min(k, 4 - k, 1))) }
         return SIMD3(part(5), part(3), part(1))
     }
+    private static func bright(_ c: SIMD3<Double>) -> Double { simd_dot(linear(c), SIMD3(0.2126, 0.7152, 0.0722)) }
+    private static func screen(_ l: SIMD3<Double>) -> SIMD3<Double> { SIMD3(pow(min(1, max(0, l.x)), 1 / 2.2), pow(min(1, max(0, l.y)), 1 / 2.2), pow(min(1, max(0, l.z)), 1 / 2.2)) }
+    /// Her colour for buttons, dark enough for white words and light enough to show on a dark window.
+    public var accent: SIMD3<Double> {
+        guard valid.color != Look.standard.color, let c = Self.rgb(color) else { return SIMD3(0.46, 0.36, 0.85) }
+        let light = Self.bright(c); return light > 0.17 ? Self.screen(Self.linear(c) * (0.17 / light)) : light < 0.07 ? Self.screen(Self.linear(c) + (0.07 - light)) : c
+    }
+    /// Her colour for small icons and words on a dark window.
+    public var pale: SIMD3<Double> {
+        guard valid.color != Look.standard.color, let c = Self.rgb(color) else { return SIMD3(0.76, 0.69, 1) }
+        let light = Self.bright(c); guard light < 0.46 else { return c }
+        let mix = (0.46 - light) / (1 - light); return Self.screen(Self.linear(c) * (1 - mix) + mix)
+    }
     public func paint(_ c: SIMD3<Double>) -> SIMD3<Double> { let l = tint * Self.linear(c); return SIMD3(pow(min(1, max(0, l.x)), 1 / 2.2), pow(min(1, max(0, l.y)), 1 / 2.2), pow(min(1, max(0, l.z)), 1 / 2.2)) }
 }
