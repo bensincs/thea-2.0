@@ -16,13 +16,13 @@ import UserNotifications
     private var watching: AnyCancellable?, floating: FloatingThea?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Theme.apply()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.target = self; item.button?.action = #selector(toggle)
         popover.behavior = .transient
         let content = NSHostingController(rootView: Popover(model: model, openWindow: { [weak self] in self?.openWindow() }, quit: { NSApp.terminate(nil) }))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
-        popover.appearance = NSAppearance(named: .darkAqua)
         watching = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.drawIcon() }
         drawIcon(); registerHotKey()
 
@@ -52,6 +52,8 @@ import UserNotifications
     }
     private func showPopover() {
         guard !popover.isShown, let button = item.button else { return }
+        // It would otherwise copy the menu bar, which follows the wallpaper rather than the theme.
+        popover.appearance = NSApp.effectiveAppearance
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(); popover.contentViewController?.view.window?.makeKey()
     }
@@ -61,7 +63,7 @@ import UserNotifications
         popover.performClose(nil)
         if window == nil {
             let created = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 700), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            created.title = "Thea"; created.titlebarAppearsTransparent = true; created.titleVisibility = .hidden; created.isReleasedWhenClosed = false; created.appearance = NSAppearance(named: .darkAqua); created.center()
+            created.title = "Thea"; created.titlebarAppearsTransparent = true; created.titleVisibility = .hidden; created.isReleasedWhenClosed = false; created.center()
             created.contentViewController = NSHostingController(rootView: MainWindow(model: model)); created.setContentSize(NSSize(width: 920, height: 700)); created.center()
             created.delegate = self; window = created
         }

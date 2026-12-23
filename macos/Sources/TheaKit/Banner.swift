@@ -51,12 +51,6 @@ extension Banner {
     }
 }
 
-/// A slider with a word at each end.
-struct EndsRow: View {
-    let title: String; @Binding var value: Double; let range: ClosedRange<Double>, low: String, high: String
-    init(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ low: String, _ high: String) { self.title = title; _value = value; self.range = range; self.low = low; self.high = high }
-    var body: some View { HStack { Text(title).frame(width: 92, alignment: .leading); Text(low).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 60, alignment: .trailing); Slider(value: $value, in: range).accessibilityLabel(title); Text(high).font(.system(size: 10)).foregroundStyle(.tertiary).frame(width: 52, alignment: .leading) } }
-}
 /// Light taken from the room, or set by hand.
 struct LampRows: View {
     @Binding var lamp: Placement.Lamp?
@@ -73,9 +67,9 @@ struct LampRows: View {
 struct Swatches: View {
     let colors: [String]; @Binding var chosen: String
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 5) {
             ForEach(colors, id: \.self) { color in
-                Button { chosen = color } label: { Circle().fill(Color(hex: color)).overlay(Circle().strokeBorder(.white.opacity(0.25))).frame(width: 24, height: 24).padding(3).overlay(Circle().strokeBorder(.white, lineWidth: chosen == color ? 2 : 0)) }.buttonStyle(.plain).accessibilityLabel("Colour \(color)").accessibilityAddTraits(chosen == color ? .isSelected : [])
+                Button { chosen = color } label: { Circle().fill(Color(hex: color)).overlay(Circle().strokeBorder(Color.primary.opacity(0.2))).frame(width: 24, height: 24).padding(3).overlay(Circle().strokeBorder(Color.primary.opacity(0.75), lineWidth: chosen == color ? 2 : 0)) }.buttonStyle(.plain).accessibilityLabel("Colour \(color)").accessibilityAddTraits(chosen == color ? .isSelected : [])
             }
             ColorPicker("", selection: Binding(get: { Color(hex: chosen) }, set: { if let hex = $0.hex { chosen = hex } }), supportsOpacity: false).labelsHidden().help("Any colour")
         }
@@ -87,16 +81,24 @@ struct AppearancePage: View {
     @State private var mood = Mood.listening
     private var look: Look { model.style.look }
     private static let colors = ["#A082FF", "#4C9BFF", "#2FD3C4", "#4FD36B", "#FFC53D", "#FF7A45", "#FF5C8A", "#E9ECF5", "#23262F"]
+    @AppStorage("animate") private var animate = true
+    @AppStorage(FloatingThea.shownKey) private var floating = false
+    @AppStorage(FloatingThea.sizeKey) private var size = FloatingThea.defaultSize
     var body: some View {
-        VStack(spacing: 14) {
-            TheaView(mood: mood, speech: model.speech).frame(width: 232, height: 261)
-            Picker("", selection: $mood) { Text("Listening").tag(Mood.listening); Text("Thinking").tag(Mood.thinking); Text("Happy").tag(Mood.happy); Text("Asleep").tag(Mood.asleep) }.pickerStyle(.segmented).labelsHidden().frame(width: 330).accessibilityLabel("Preview mood")
-        }.frame(maxWidth: .infinity).padding(.vertical, 6).card()
-        VStack(alignment: .leading, spacing: 14) {
-            FormRow("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { look.color }, set: { color in model.restyle { $0.look.color = color } })) }
-            FormRow("Head") { Text("Small").font(.system(size: 11)).foregroundStyle(.tertiary); Slider(value: Binding(get: { look.head }, set: { head in model.restyle { $0.look.head = head } }), in: Look.heads); Text("Big").font(.system(size: 11)).foregroundStyle(.tertiary) }
-            HStack { Text("Saved with Thea, so she looks the same in every app, on your webcam and on your iPhone. You can also just ask her.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); Spacer(); if look != .standard { Button("Original look") { model.restyle { $0.look = .standard } }.controlSize(.small) } }
-        }.font(.system(size: 13)).card()
+        Block("Thea", "The same in every app, on your webcam and on your iPhone. You can also just ask her.") {
+            VStack(spacing: 12) {
+                TheaView(mood: mood, speech: model.speech).frame(width: 196, height: 220)
+                Picker("", selection: $mood) { Text("Listening").tag(Mood.listening); Text("Thinking").tag(Mood.thinking); Text("Happy").tag(Mood.happy); Text("Asleep").tag(Mood.asleep) }.pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Preview mood")
+            }.frame(maxWidth: .infinity).padding(.vertical, 6)
+            Row("Colour") { Swatches(colors: Self.colors, chosen: Binding(get: { look.color }, set: { color in model.restyle { $0.look.color = color } })) }
+            EndsRow("Head", Binding(get: { look.head }, set: { head in model.restyle { $0.look.head = head } }), Look.heads, "Small", "Big")
+        } accessory: { if look != .standard { Button("Original look") { model.restyle { $0.look = .standard } }.controlSize(.small) } }
+        Block("This Mac") {
+            Row("Theme", "System follows your Mac.") { ThemePicker() }
+            SwitchRow("Show Thea on screen", "She floats above your windows. Click to talk or mute, drag to move, right-click for more. She also appears if you share your whole screen.", $floating)
+            if floating { EndsRow("Size on screen", $size, 90...420, "Small", "Big") }
+            SwitchRow("Keep her moving", "Even when your Mac is set to reduce motion.", $animate)
+        }
     }
 }
 #endif

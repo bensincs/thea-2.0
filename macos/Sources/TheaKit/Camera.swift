@@ -478,7 +478,7 @@ public struct CameraPicture: View {
     @ObservedObject var stage: StagePicture
     public init(camera: TheaCamera) { stage = camera.stage }
     public var body: some View {
-        ZStack { Color(white: 0.16); if let image = stage.image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
+        ZStack { well; if let image = stage.image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fit) } }
             .aspectRatio(16 / 9, contentMode: .fit).accessibilityLabel("What Thea Camera shows")
     }
 }

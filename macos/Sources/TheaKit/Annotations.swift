@@ -74,18 +74,18 @@ struct WhiteboardPage: View {
     @State private var picture: CGImage?
     @State private var page = AnnotationPage()
     @State private var wiping = false
+    @Environment(\.colorScheme) private var scheme
     private var board: WhiteboardView { model.whiteboard }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             surface
             HStack(spacing: 10) {
-                if board.on { StatusPill(text: "On camera", color: .orange) }
+                Hint(board.content == nil ? "Try “sketch how our app fits together” or “write up a packing list”." : "Ask her to change it: “add a cache in front”, “tick off the first one”.")
                 Spacer()
-                Button("Save for Excalidraw…", action: model.saveSketch).disabled(board.content == nil).help("Opens in Excalidraw, with every box and arrow still separate")
-                Button("Save picture…") { if let picture { model.savePicture(picture) } }.disabled(picture == nil)
+                if board.on { StatusPill(text: "On camera", color: .orange) }
+                Menu("Save") { Button("As a picture…") { if let picture { model.savePicture(picture) } }; Button("For Excalidraw…", action: model.saveSketch) }.fixedSize().disabled(picture == nil)
                 Button("Wipe…") { wiping = true }.disabled(board.content == nil)
             }
-            Text(board.content == nil ? "Ask Thea to draw or write something, by voice or on WhatsApp: “sketch how our app fits together”, “write up a packing list”." : "Ask her to change it: “add a cache in front”, “tick off the first one”, “start again”.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .confirmationDialog("Wipe the whiteboard?", isPresented: $wiping) { Button("Wipe", role: .destructive, action: model.wipeWhiteboard) } message: { Text("This cannot be undone. Save it first if you want to keep it.") }
         .task(id: board.content) { await draw() }
@@ -97,7 +97,7 @@ struct WhiteboardPage: View {
             else if board.content == nil { Text("Nothing on it yet").font(.system(size: 15)).foregroundStyle(Color(white: 0.6)) }
         }
         .aspectRatio(1 / 0.6, contentMode: .fit).padding(9)
-        .background(LinearGradient(colors: [Color(white: 0.86), Color(white: 0.6), Color(white: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10)).shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+        .background(LinearGradient(colors: [Color(white: 0.86), Color(white: 0.6), Color(white: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10)).compositingGroup().shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.16), radius: 12, y: 6)
     }
     private func draw() async {
         guard let content = board.content else { picture = nil; return }

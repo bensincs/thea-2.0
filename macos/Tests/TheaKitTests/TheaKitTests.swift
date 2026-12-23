@@ -1,6 +1,7 @@
 import CoreImage
 import Metal
 import TheaFigure
+import SwiftUI
 import XCTest
 @testable import TheaKit
 
@@ -101,6 +102,29 @@ final class TheaKitTests: XCTestCase {
             XCTAssertTrue(frame.contains(box), "\(x) \(height)"); XCTAssertGreaterThan(box.minY, 56); XCTAssertLessThan(box.height, 130)
             if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
         } } } }
+    }
+    @MainActor func testWordsCanBeReadInLightAndDark() {
+        func light(_ color: Color, _ name: NSAppearance.Name) -> Double {
+            var c = NSColor.black; NSAppearance(named: name)!.performAsCurrentDrawingAppearance { c = NSColor(color).usingColorSpace(.sRGB)! }
+            let r = pow(Double(c.redComponent), 2.2), g = pow(Double(c.greenComponent), 2.2), b = pow(Double(c.blueComponent), 2.2); return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        func contrast(_ a: Color, _ b: Color, _ name: NSAppearance.Name) -> Double { let x = light(a, name), y = light(b, name); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+        let before = Appearance.shared.look, page: Color = TheaKit.ink, group: Color = TheaKit.panel, bar: Color = TheaKit.side; defer { Appearance.shared.look = before }
+        let words: [(String, Color)] = [("caution", TheaKit.caution), ("good", TheaKit.good), ("stop", TheaKit.stop)]
+        for name in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
+            for (what, color) in words { XCTAssertGreaterThan(contrast(color, group, name), 4.5, what + name.rawValue); XCTAssertGreaterThan(contrast(color, page, name), 4.4, what + name.rawValue) }
+            for look in ["#A082FF", "#FFC53D", "#2FD3C4", "#E9ECF5", "#23262F", "#FF5C8A"] {
+                Appearance.shared.look = Look(color: look); let hers: Color = TheaKit.pale
+                XCTAssertGreaterThan(contrast(hers, group, name), 4.4, look + name.rawValue); XCTAssertGreaterThan(contrast(hers, bar, name), 3.8, look + name.rawValue)
+            }
+        }
+        XCTAssertGreaterThan(light(group, .aqua), 0.9); XCTAssertLessThan(light(group, .darkAqua), 0.05)
+        Theme.apply(.light); XCTAssertEqual(NSApplication.shared.appearance?.name, .aqua); Theme.apply(.dark); XCTAssertEqual(NSApplication.shared.appearance?.name, .darkAqua); Theme.apply(.system); XCTAssertNil(NSApplication.shared.appearance, "follows the Mac")
+    }
+    func testConversationIsDividedIntoDays() {
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Asia/Dubai")!; let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 9))!, hour = 3600.0
+        func day(_ date: Date?, _ before: Date?, first: Bool = false) -> String? { ConversationPage.day(date, after: before, first: first, now: now, calendar: calendar) }
+        XCTAssertEqual(day(now, nil, first: true), "Today"); XCTAssertNil(day(now, now - hour)); XCTAssertEqual(day(now, now - 10 * hour), "Today", "crossed midnight"); XCTAssertEqual(day(now - 24 * hour, now - 72 * hour), "Yesterday"); XCTAssertNotNil(day(now - 100 * hour, nil, first: true)); XCTAssertNil(day(nil, nil, first: true), "an older server sends no time")
     }
     @MainActor func testThingsInThePictureAreChosenAndMovedByHand() {
         let defaults = UserDefaults(suiteName: "stage-test")!; defaults.removePersistentDomain(forName: "stage-test"); let camera = TheaCamera(speech: SpeechLevel(), defaults: defaults)

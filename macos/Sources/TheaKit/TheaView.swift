@@ -1,11 +1,6 @@
 import SwiftUI
 import TheaFigure
 
-let ink = Color(red: 0.07, green: 0.07, blue: 0.11)
-/// The app wears her colour. Views that watch the model or `Appearance` follow it at once.
-@MainActor var accent: Color { Color(rgb: Appearance.shared.look.accent) }
-@MainActor var pale: Color { Color(rgb: Appearance.shared.look.pale) }
-
 /// How loudly Thea is speaking right now, 0...1. Separate from AppModel so it can change often.
 @MainActor public final class SpeechLevel: ObservableObject { @Published public internal(set) var value: Float = 0 }
 
@@ -42,9 +37,9 @@ struct CallButton: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 42, height: 34)
-                    .background(active ? tint.opacity(0.28) : .white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? tint : .white.opacity(0.08)))
-                Text(title).font(.system(size: 10)).foregroundStyle(.secondary)
+                    .background(active ? accent : well, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? .clear : hair))
+                Text(title).font(.system(size: 11)).foregroundStyle(Color.secondary)
             }
         }.buttonStyle(.plain).foregroundStyle(active ? .white : tint).opacity(enabled ? 1 : 0.35).accessibilityLabel(title)
     }

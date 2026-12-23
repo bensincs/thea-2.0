@@ -28,11 +28,13 @@ import WebRTC
     func stop() { pump?.stop(); pump = nil }
 }
 
-@MainActor func render(_ view: some View, size: NSSize?, to path: String) async throws {
+/// Looks like the front window, so switches and buttons are in colour.
+final class FrontWindow: NSWindow { override var isKeyWindow: Bool { true }; override var isMainWindow: Bool { true } }
+@MainActor func render(_ view: some View, size: NSSize?, dark: Bool = true, to path: String) async throws {
     let host = NSHostingView(rootView: view)
     host.frame = NSRect(origin: .zero, size: size ?? host.fittingSize)
-    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.appearance = NSAppearance(named: .darkAqua); window.contentView = host
+    let window = FrontWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); window.contentView = host
     try await Task.sleep(for: .milliseconds(600)); host.layoutSubtreeIfNeeded()
     guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
     host.cacheDisplay(in: host.bounds, to: image)
@@ -165,14 +167,16 @@ import WebRTC
         UserDefaults.standard.removeObject(forKey: "server")
         try await Task.sleep(for: .seconds(1))
         try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover.png")
-        model.previewCall(true); try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover-call.png"); model.previewCall(false)
+        model.previewCall(true); try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, to: dir + "/popover-call.png"); try await render(Popover(model: model, openWindow: {}, quit: {}), size: nil, dark: false, to: dir + "/light-popover.png"); model.previewCall(false)
         try await render(Popover(model: AppModel(defaults: UserDefaults(suiteName: "thea-probe")!), openWindow: {}, quit: {}), size: nil, to: dir + "/popover-off.png")
         for (i, color) in ["#A082FF", "#FFC53D", "#2FD3C4", "#E9ECF5", "#23262F", "#FF5C8A"].enumerated() { model.restyle { $0.look.color = color }; try await render(MainWindow(model: model, page: .today), size: NSSize(width: 920, height: 700), to: dir + "/tone-\(i).png") }
         // Her colour and the banner, as someone would set them.
         model.restyle { $0.look = Look(color: "#2FD3C4", head: 0.85) }; model.camera.bannerOn = true
         for (name, change) in [("bar", { (b: inout Banner) in }), ("pill", { $0.shape = .pill; $0.color = "#E5484D"; $0.text = "Notes are being taken by Thea, an AI assistant" }), ("long", { $0.color = "#16181F"; $0.size = 1.8; $0.icon = false; $0.text = String(repeating: "A very long warning ", count: 6) })] as [(String, (inout Banner) -> Void)] { var banner = Banner(); change(&banner); if let art = banner.image() { try NSBitmapImageRep(cgImage: art).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/banner-\(name).png")) } }
         await model.loadConfig()
-        for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1560 : 700), to: dir + "/window-\(page.rawValue).png") }
+        for dark in [true, false] { for page in MainWindow.Page.allCases { try await render(MainWindow(model: model, page: page), size: NSSize(width: 920, height: page == .server ? 1420 : [.memory, .appearance].contains(page) ? 860 : 700), dark: dark, to: dir + "/\(dark ? "window" : "light")-\(page.rawValue).png") } }
+        model.pairing = true; try await render(MainWindow(model: model, page: .whatsapp), size: NSSize(width: 920, height: 700), dark: false, to: dir + "/light-pairing.png"); model.pairing = false
+        let fresh = AppModel(defaults: UserDefaults(suiteName: "thea-probe")!); for page in [MainWindow.Page.today, .conversation, .whiteboard] { try await render(MainWindow(model: fresh, page: page), size: NSSize(width: 920, height: 700), dark: page == .conversation, to: dir + "/fresh-\(page.rawValue).png") }
         // The Camera page with each thing chosen, in a real room if one is given.
         try await render(MainWindow(model: model, page: .camera), size: NSSize(width: 920, height: 700), to: dir + "/camera-page-empty.png")
         if args.count > 4, let room = CIImage(contentsOf: URL(fileURLWithPath: args[4])) { model.camera.emptyRoom = FigureComposer().fit(room) }

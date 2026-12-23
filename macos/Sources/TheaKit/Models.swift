@@ -6,7 +6,10 @@ public struct VoiceStatus: Decodable {
     /// "iPhone", "Mac"…
     public var place: String { switch device { case "mac": "Mac"; case "iphone": "iPhone"; case "ipad": "iPad"; default: "another device" } }
 }
-public struct Turn: Decodable, Identifiable, Equatable { public let id, session, speaker, text: String; public let complete: Bool }
+public struct Turn: Decodable, Identifiable, Equatable {
+    public let id, session, speaker, text: String; public let complete: Bool; public let time: Double?
+    var date: Date? { time.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
 public struct Brain: Decodable { public let state, model: String; public let message: String? }
 public struct Approval: Decodable, Identifiable { public let id, action, status: String }
 public struct Autonomy: Decodable { public let enabled, paused: Bool; public let pending: Int; public let lastError, lastSummary: String?; public let throttled: Bool? }

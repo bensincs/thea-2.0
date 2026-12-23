@@ -42,7 +42,7 @@ private struct CameraSetup: View {
                     if TheaCamera.included { Button(camera.installing ? "Waiting…" : "Install") { camera.install() }.buttonStyle(.borderedProminent).disabled(camera.installing) } else { webcam }
                 }.card()
             }
-            if let error = camera.error { Text(error).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+            if let error = camera.error { Caution(error) }
         }.font(.system(size: 13))
     }
     @ViewBuilder private var webcam: some View {
@@ -68,7 +68,7 @@ private struct CameraStage: View {
                     camera.move(to: CGPoint(x: now.x + from.x, y: now.y + from.y))
                 }.onEnded { _ in from = nil })
             } }
-            .clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.1)))
+            .clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hair))
     }
 }
 /// Follows the picture, because what is drawn decides where things are.
@@ -107,10 +107,10 @@ private struct ElementRow: View {
         let chosen = camera.chosen == element, on = element.on(model, camera)
         Button { camera.chosen = element } label: {
             HStack(spacing: 9) {
-                Image(systemName: element.symbol).font(.system(size: 14)).foregroundStyle(chosen ? .white : pale).frame(width: 20)
+                Image(systemName: element.symbol).font(.system(size: 14)).foregroundStyle(pale).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) { Text(element.title).font(.system(size: 13, weight: .semibold)); Text(state).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer(minLength: 0)
-            }.padding(.leading, 10).frame(height: 54).background(chosen ? accent.opacity(0.3) : .white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chosen ? accent : .white.opacity(0.07), lineWidth: chosen ? 1.5 : 1)).contentShape(Rectangle())
+            }.padding(.leading, 10).frame(height: 54).background(chosen ? accent.opacity(0.2) : panel, in: RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(chosen ? accent : hair, lineWidth: chosen ? 1.5 : 1)).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
             .overlay(alignment: .trailing) { if let on { Toggle(element.title, isOn: on).labelsHidden().toggleStyle(.switch).controlSize(.mini).padding(.trailing, 10).disabled(element == .whiteboard && !model.online) } }
     }
@@ -133,14 +133,16 @@ private struct ElementEditor: View {
     private var banner: Banner { model.style.banner }
     private func of<T>(_ path: WritableKeyPath<Banner, T>) -> Binding<T> { Binding(get: { banner[keyPath: path] }, set: { value in model.restyle { $0.banner[keyPath: path] = value } }) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack { Text(camera.chosen.title).font(.system(size: 14, weight: .semibold)); if camera.chosen.on(model, camera)?.wrappedValue == false { Text("Off, so not in the picture").font(.system(size: 12)).foregroundStyle(.secondary) }; Spacer(); if let reset { Button("Reset", action: reset).controlSize(.small) } }
+        Block(camera.chosen.title) {
             switch camera.chosen { case .thea: thea; case .banner: notice; case .whiteboard: board; case .captions: captions }
-        }.font(.system(size: 13)).card()
+        } accessory: {
+            if camera.chosen.on(model, camera)?.wrappedValue == false { Hint("Off, so not in the picture") }
+            if let reset { Button("Reset", action: reset).controlSize(.small) }
+        }
     }
 
     @ViewBuilder private var thea: some View {
-        FormRow("Where") { choice($camera.placement.inRoom, [(true, "In the room"), (false, "In the corner")]) }
+        Row("Where") { choice($camera.placement.inRoom, [(true, "In the room"), (false, "In the corner")]) }
         if camera.placement.inRoom {
             fit("Auto fit to room", note: camera.fitNote) { camera.fitToRoom() }
             EndsRow("Size", $camera.placement.height, 0.25...1, "Small", "Tall")
@@ -148,22 +150,21 @@ private struct ElementEditor: View {
         }
     }
     @ViewBuilder private var notice: some View {
-        FormRow("Says") { TextField("Thea is active in this meeting", text: Binding(get: { banner.text }, set: { text in model.restyle { $0.banner.text = String(text.prefix(120)) } })).textFieldStyle(.roundedBorder) }
-        FormRow("Colour") { Swatches(colors: Self.colors, chosen: of(\.color)) }
-        FormRow("Shape") { choice(of(\.shape), [(.bar, "Full width"), (.pill, "Pill"), (.sign, "Sign on the wall")]) }
+        Row("Says") { TextField("Thea is active in this meeting", text: Binding(get: { banner.text }, set: { text in model.restyle { $0.banner.text = String(text.prefix(120)) } })).textFieldStyle(.roundedBorder).frame(maxWidth: 330) }
+        Row("Colour") { Swatches(colors: Self.colors, chosen: of(\.color)) }
+        Row("Shape") { choice(of(\.shape), [(.bar, "Full width"), (.pill, "Pill"), (.sign, "Sign on the wall")]) }
         if banner.shape == .sign { hanging(.sign) } else { EndsRow("Size", of(\.size), 0.6...1.8, "Small", "Large"); SwitchRow("Warning symbol", of(\.icon)) }
     }
     @ViewBuilder private var board: some View {
-        FormRow("Where") { choice($camera.annotationPlace, [(.camera, "Over the picture"), (.wall, "On the wall")]) }
+        Row("Where") { choice($camera.annotationPlace, [(.camera, "Over the picture"), (.wall, "On the wall")]) }
         if camera.annotationPlace == .wall { hanging(.annotation) } else {
-            FormRow("Layer") { choice($camera.annotationDepth, [(.head, "Behind my head"), (.back, "Behind me"), (.front, "In front")]) }
+            Row("Layer") { choice($camera.annotationDepth, [(.head, "Behind my head"), (.back, "Behind me"), (.front, "In front")]) }
             EndsRow("Size", $camera.annotationSize, 0.6...1.6, "Small", "Large")
         }
-        HStack { Text(model.whiteboard.content == nil ? "Nothing is on it yet." : "Everyone in a call sees what is on it.").font(.system(size: 12)).foregroundStyle(.secondary); Spacer(); Button("Open whiteboard", action: openBoard).controlSize(.small) }
+        Row("What is on it", model.whiteboard.content == nil ? "Nothing yet." : "Everyone in a call sees it.") { Button("Open whiteboard", action: openBoard) }
     }
     @ViewBuilder private var captions: some View {
-        FormRow("Where") { choice($camera.captionPlace, [(.bubble, "Beside her"), (.bottom, "Along the bottom")]) }
-        Text("Shows what Thea says, as she says it, from calls on this Mac. Never what other people say.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Row("Where", "What Thea says, as she says it, from calls on this Mac. Never what other people say.") { choice($camera.captionPlace, [(.bubble, "Beside her"), (.bottom, "Along the bottom")]) }
     }
 
     /// The same for anything on the wall.
@@ -179,13 +180,11 @@ private struct ElementEditor: View {
     }
     private var angle: some View { EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level").help("Shared by everything in the room") }
     @ViewBuilder private func fit(_ title: String, note: String?, _ action: @escaping () -> Void) -> some View {
-        FormRow("Position") { Button(camera.fitting ? "Looking…" : title, action: action).disabled(camera.fitting || camera.chosen.on(model, camera)?.wrappedValue == false); Text(note ?? (camera.previewing || camera.watched ? "Or drag in the picture." : "Uses your webcam. Or drag in the picture.")).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        Row("Position", note ?? (camera.previewing || camera.watched ? "Drag in the picture, or let her choose." : "Drag in the picture, or let her choose using your webcam.")) { Button(camera.fitting ? "Looking…" : title, action: action).disabled(camera.fitting || camera.chosen.on(model, camera)?.wrappedValue == false) }
     }
-    private func tuning<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Button { fine.toggle() } label: { HStack(spacing: 6) { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(fine ? 90 : 0)); Text("Fine tuning"); if !fine { Text("Angle, light and shadow").foregroundStyle(.tertiary) }; Spacer() }.foregroundStyle(.secondary).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityValue(fine ? "Open" : "Closed")
-            if fine { content() }
-        }
+    @ViewBuilder private func tuning<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Button { fine.toggle() } label: { HStack(spacing: 7) { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(fine ? 90 : 0)); Text("Fine tuning"); Spacer(); if !fine { Text("Angle, light and shadow").font(.system(size: 12)) } }.foregroundStyle(.secondary).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityValue(fine ? "Open" : "Closed")
+        if fine { content() }
     }
     private func choice<T: Hashable>(_ value: Binding<T>, _ options: [(T, String)]) -> some View { Picker("", selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden().fixedSize() }
     private var reset: (() -> Void)? {

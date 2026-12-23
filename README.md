@@ -384,7 +384,7 @@ the picture, and Apple's Vision framework finds people so they pass in front of
 her. All of it runs on the Mac. **Auto fit** (`RoomFinder`) reads the camera tilt from
 upright edges and picks clear floor; light can also be set by hand. Drag her in the
 **Camera** page's preview to move her.
-`TheaProbe room DIRECTORY PICTURE` tries it on a still. **This Mac** can also float
+`TheaProbe room DIRECTORY PICTURE` tries it on a still. The **Appearance** page can also float
 her above other windows.
 
 **Appearance** sets the colour of her glass and the size of her head, or ask her. The
@@ -395,6 +395,11 @@ buttons and icons take her colour too, adjusted so words on them can always be r
 The **banner** is a notice across the top of Thea Camera, "Thea is active in this meeting"
 unless changed. Its words, colour, shape and size are kept with her look; whether it is
 showing is kept on each Mac and switched on the **Camera** page.
+
+The app is light, dark, or follows the Mac, chosen on the **Appearance** page and kept on
+each Mac. `Theme.swift` holds every colour and the parts all pages are built from; a test
+checks that coloured words stay readable in both, whatever colour Thea is. The iPhone app
+is always dark.
 
 The **Camera** page shows the picture others see. Click Thea, the banner, the whiteboard or
 the captions, there or in the list beside it, to edit that one thing; drag to move it. The
