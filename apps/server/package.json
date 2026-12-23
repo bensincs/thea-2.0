@@ -1,6 +1,8 @@
 {
   "name": "@thea/server",
   "dependencies": {
+    "@iconify-json/logos": "1.2.21",
+    "@iconify-json/lucide": "1.2.169",
     "@thea/backup": "workspace:*",
     "@thea/brain": "workspace:*",
     "@thea/db": "workspace:*",

@@ -47,32 +47,33 @@ import WebRTC
         print("microphone permission here:", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "| virtual devices installed:", audio.installed, "| used by an app now:", audio.usedByApp)
         print("microphones:", audio.microphones.map(\.name), "speakers:", audio.speakers.map(\.name)); return
     }
-    if args.count >= 4, args[1] == "signs" {
-        // Hung by Auto fit, then moved, turned, recoloured and made longer, with real people passing in front.
-        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!, room = CIImage(contentsOf: URL(fileURLWithPath: args[3]))!
-        var small: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small); context.render(composer.fit(room).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)), to: small!); let people = FigureComposer.people(in: small!)
-        let start = Date(), fitted = composer.fitted(Placement(), webcam: room, people: people, context: context, sign: WallSign(Banner(), spot: SignSpot())); print("fit ms", Int(Date().timeIntervalSince(start) * 1000), "wall", fitted.wall as Any, "angle", fitted.foundAngle, fitted.placement.horizon)
-        for i in 0..<6 {
-            var banner = Banner(), spot = SignSpot(), place = fitted.placement; if let wall = fitted.wall { spot.x = wall.x; spot.y = wall.y }
-            switch i { case 1: banner.color = "#3E7BFA"; banner.text = "Thea is in this meeting"; spot.y += 0.2; case 2: banner.color = "#FFFFFF"; banner.icon = false; spot.x = 0.86; spot.y = 0.36; spot.turn = -52; case 3: banner.color = "#E5484D"; banner.text = "Please note: Thea, an AI assistant, is listening to this meeting"; banner.size = 1.5; spot.x = 0.3; spot.y = 0.3; case 4: banner.color = "#16181F"; banner.size = 1.8; spot.x = 0.45; spot.y = 0.42; place.x = 0.7; place.y = 0.8; case 5: banner.size = 0.7; spot.x = 0.12; spot.y = 0.2; spot.turn = 40; default: break }
-            let light = composer.light(in: room, placement: place, context: context), picture = composer.image(webcam: room, pose: .still(.listening), placement: place, light: light, people: people, sign: WallSign(banner, spot: spot))
-            sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: i % 3 * 640, y: 360 + (1 - i / 3) * 360, width: 640, height: 360))
-        }
+    if args.count >= 4, args[1] == "pages" {
+        // Annotation HTML as it will look, side by side.
+        let page = AnnotationPage(), files = args.dropFirst(3), sheet = CGContext(data: nil, width: 1800, height: 1160, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!; sheet.setFillColor(CGColor(gray: 0.45, alpha: 1)); sheet.fill(CGRect(x: 0, y: 0, width: 1800, height: 1160))
+        for (i, file) in files.enumerated() { let parts = file.split(separator: "@"), a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": try String(contentsOf: URL(fileURLWithPath: String(parts[0])), encoding: .utf8), "width": String(parts[1])])); if let art = await page.draw(a, look: .standard, screen: false) { let k = min(880 / Double(art.width), 560 / Double(art.height)), w = Double(art.width) * k, h = Double(art.height) * k; sheet.draw(art, in: CGRect(x: Double(i % 2) * 900 + 10, y: Double(1 - i / 2) * 580 + 10 + 560 - h, width: w, height: h)) } }
         try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
     }
-    if args.count >= 3, args[1] == "boards" {
-        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1920, height: 720, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
-        let room = args.count > 3 ? CIImage(contentsOf: URL(fileURLWithPath: args[3]))! : CIImage(color: CIColor(red: 0.62, green: 0.6, blue: 0.57)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)); var left = Placement(); left.x = 0.14; left.y = 0.93
-        let ends = (Date().timeIntervalSince1970 + 298) * 1000, boards = [
-            #"{"kind":"list","title":"Agenda","items":[{"text":"Budget for next year","done":true},{"text":"Hiring two more engineers before the summer launch"},{"text":"Launch date"}]}"#, #"{"kind":"timer","title":"Break","ends":\#(ends)}"#,
-            #"{"kind":"diagram","title":"How it connects","boxes":["iPhone app","Mac app","Tailscale","Thea server","Brain","Workers","Voice service"],"arrows":[{"from":0,"to":2},{"from":1,"to":2},{"from":2,"to":3},{"from":3,"to":4},{"from":3,"to":6},{"from":4,"to":5}]}"#, #"{"kind":"table","title":"Options","rows":[["Plan","Cost","Ready"],["Stay as we are","£0","Now"],["Private link","£8 a month","January"],["New subscription","£12","March"]]}"#,
-            #"{"kind":"number","value":"412","label":"tests passing"}"#, #"{"kind":"list","title":"Everything we agreed today","items":[{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here","done":true},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"A fairly long item that needs two lines to fit in the panel here"},{"text":"Last one"}]}"#]
-        for (i, json) in boards.enumerated() {
-            let spot = i == 3 || i == 4 ? left : Placement(), look = i == 4 ? Look(color: "#2FD3C4") : .standard, strip = i % 2 == 0 ? Banner().image() : nil, clear = CGFloat(strip?.height ?? 0); var picture = composer.image(webcam: room, pose: .still(.talking), placement: spot, light: composer.light(in: room, placement: spot, context: context))
-            if let art = BoardArt(try JSONDecoder().decode(Board.self, from: Data(json.utf8)), placement: spot, look: look, clear: clear, foot: i == 5 ? 140 : 0) { picture = art.layer.composited(over: picture) }
-            if let caption = Caption(i == 5 ? "That's everything we agreed. Shall I send it round?" : "It's up.", place: i == 5 ? .bottom : .bubble, placement: spot, look: look, clear: clear) { picture = CIImage(cgImage: caption.image).transformed(by: CGAffineTransform(translationX: caption.corner.x, y: 720 - caption.corner.y - CGFloat(caption.image.height))).composited(over: picture) }
-            if let strip { picture = CIImage(cgImage: strip).transformed(by: CGAffineTransform(translationX: 0, y: 720 - CGFloat(strip.height))).composited(over: picture) }
-            sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: i % 3 * 640, y: (1 - i / 3) * 360, width: 640, height: 360))
+    if args.count >= 4, args[1] == "walls" {
+        // Signs and screens hung by Auto fit, then moved and turned, with real people passing in front.
+        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 2560, height: 2160, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!, room = CIImage(contentsOf: URL(fileURLWithPath: args[3]))!, page = AnnotationPage(), all = CGRect(x: 0, y: 0, width: 1280, height: 720)
+        let html = args.count > 4 ? try String(contentsOf: URL(fileURLWithPath: args[4]), encoding: .utf8) : "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget for next year</li><li>Hiring two engineers</li><li>Launch date</li></ul>"
+        var small: CVPixelBuffer?; CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &small); context.render(composer.fit(room).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5)), to: small!); let people = FigureComposer.people(in: small!)
+        func wide() async throws -> CGImage { let a = try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])); guard let made = await page.draw(a, look: .standard, screen: true) else { throw FeedError("The page did not draw.") }; return made }
+        let screen = try await wide(), flat = await page.draw(try JSONDecoder().decode(Annotation.self, from: JSONSerialization.data(withJSONObject: ["html": html, "width": "large"])), look: .standard, screen: false); print("page", screen.width, screen.height)
+        let fitted = composer.fitted(Placement(), webcam: room, people: people, context: context, item: Banner().wallItem(WallSpot())); print("wall", fitted.wall as Any)
+        for i in 0..<6 {
+            var banner = Banner(), spot = WallSpot(), items: [WallItem] = [], panel: CIImage?; if let wall = fitted.wall { spot.x = wall.x; spot.y = wall.y }
+            switch i {
+            case 0: items = [banner.wallItem(spot)!]
+            case 1: banner.color = "#3E7BFA"; banner.text = "Thea is in this meeting"; banner.size = 1.3; spot.x += 0.12; spot.y += 0.12; items = [banner.wallItem(spot)!]
+            case 2: var right = WallSpot(x: 0.9, y: 0.3); right.turn = -58; banner.icon = false; banner.color = "#E5484D"; items = [banner.wallItem(right)!]
+            case 3: items = [WallItem(face: screen, kind: .screen, spot: WallSpot(x: 0.66, y: 0.24), width: 0.34)]
+            case 4: panel = flat.flatMap { AnnotationPage.panel($0, placement: fitted.placement, look: .standard, size: 1, clear: 0, foot: 0) }
+            default: var side = WallSpot(x: 0.86, y: 0.28); side.turn = -50; items = [WallItem(face: screen, kind: .screen, spot: side, width: 0.3), banner.wallItem(WallSpot(x: 0.4, y: 0.13))!]
+            }
+            let light = composer.light(in: room, placement: fitted.placement, context: context), start = Date(), layers = items.compactMap { item in WallPainter().layer(item, placement: fitted.placement, light: light).map { (layer: FigureComposer.grainy($0, frame: i), behindPeople: true) } }; if i == 3 { print("wall ms", Int(Date().timeIntervalSince(start) * 1000)) }
+            var picture = composer.image(webcam: room, pose: .still(.listening), placement: fitted.placement, light: light, people: people, wall: layers); if let panel { picture = panel.composited(over: picture) }
+            sheet.draw(context.createCGImage(picture, from: all)!, in: CGRect(x: i % 2 * 1280, y: (2 - i / 2) * 720, width: 1280, height: 720))
         }
         try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
     }

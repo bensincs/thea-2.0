@@ -37,15 +37,22 @@ export class MeetingFloor {
   get reportedUntil() { return this.sounds.at(-1)?.to ?? 0; }
 
   private who(start: number, end: number): MeetingSpeaker {
-    let owner = 0, others = 0, seen = false;
+    // Reports are cut every 400 ms or so and words arrive late, so look a little either side.
+    let owner = 0, others = 0, seen = false; start -= 250; end += 250;
     for (const sound of this.sounds) {
       const overlap = Math.min(sound.to, end) - Math.max(sound.from, start);
       if (overlap <= 0) continue;
       const share = overlap / Math.max(1, sound.to - sound.from);
       seen = true; owner += sound.owner * share; others += sound.others * share;
     }
+    if (!seen) return "unknown";
+    // Somebody was heard, and there are only two streams. If the meeting's was silent it was the owner, however short or quiet.
     // Overlapping talk, or a meeting leaking into the owner's microphone, is never treated as the owner.
-    return !seen ? "unknown" : owner >= 200 && others <= owner * 0.3 ? "owner" : "other";
+    return others < 90 || owner >= 200 && others <= owner * 0.3 ? "owner" : "other";
+  }
+  /** Who said everything heard between two moments. */
+  speaker(from: number, to: number): MeetingSpeaker | undefined {
+    const heard = this.heard.filter(part => part.end >= from - 1000 && part.start <= to); return heard.length ? this.who(heard[0]!.start, heard.at(-1)!.end) : undefined;
   }
   /** Splits speech where a sentence ends or someone pauses. */
   private sentences(): Fragment[] {
@@ -75,6 +82,7 @@ export class MeetingFloor {
     const speakers = asked.map(line => this.who(line.start, line.end));
     return {
       text: asked.map(line => line.text.trim()).join(" "),
+      // Judged as one piece first, so one mumbled word cannot spoil a clear request.
       speaker: speakers.every(value => value === "owner") ? "owner" : speakers.includes("other") ? "other" : "unknown",
       context: this.context(),
     };

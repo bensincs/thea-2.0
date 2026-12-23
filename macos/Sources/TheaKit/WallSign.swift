@@ -5,85 +5,103 @@ import SwiftUI
 import TheaFigure
 import simd
 
-/// The banner as a real sign fixed to the wall behind everyone. Where it hangs belongs to this room, so it stays on this Mac.
-public struct SignSpot: Codable, Equatable, Sendable {
+/// Where something hangs in this room, with the same choices Thea has. It belongs to the room, so it stays on this Mac.
+public struct WallSpot: Codable, Equatable, Sendable {
     /// Its middle, as fractions of the picture from the top left.
-    public var x = 0.5, y = 0.16
+    public var x: Double, y: Double
     /// Degrees the wall is turned: positive when its right side is further away.
     public var turn = 0.0
-    /// The same choices Thea has: how strong its shadow is, who passes in front, and light set by hand.
     public var shadow = 0.7, behindPeople = true
     public var lamp: Placement.Lamp?
-    public init() {}
-    var valid: SignSpot { var s = self; s.shadow = min(1, max(0, shadow)); s.x = min(0.97, max(0.03, x)); s.y = min(0.95, max(0.04, y)); s.turn = min(65, max(-65, turn)); return s }
+    public init(x: Double = 0.5, y: Double = 0.17) { self.x = x; self.y = y }
+    var valid: WallSpot { var s = self; s.shadow = min(1, max(0, shadow)); s.x = min(0.97, max(0.03, x)); s.y = min(0.95, max(0.04, y)); s.turn = min(65, max(-65, turn)); return s }
 }
 
-public struct WallSign {
-    public let face: CGImage
-    public var spot: SignSpot, size: Double
-    var aspect: CGFloat { CGFloat(face.height) / CGFloat(face.width) }
+/// A sign or a screen on the wall.
+public struct WallItem {
+    public let face: CGImage, kind: WallObject.Kind
+    public var spot: WallSpot
+    /// Width as a part of the picture's width.
+    public var width: Double
+    public init(face: CGImage, kind: WallObject.Kind, spot: WallSpot, width: Double) { self.face = face; self.kind = kind; self.spot = spot; self.width = width }
+    var aspect: Double { Double(face.height) / Double(face.width) }
+    static let focal = Double(FigureComposer.size.height) * 1.04
 
-    public init?(_ banner: Banner, spot: SignSpot) {
-        guard let art = Self.draw(banner) else { return nil }; face = art; self.spot = spot; size = banner.size
+    /// Seen through the same lens and tilt as Thea.
+    func object(_ placement: Placement, light: RoomLight?) -> WallObject {
+        let frame = FigureComposer.size, w = Double(frame.width), h = Double(frame.height), f = Self.focal, p = placement.valid, s = spot.valid, pitch = atan((0.5 - p.horizon) * h / f), a = s.turn * .pi / 180
+        // The room's upright leans with the camera's tilt.
+        let up = SIMD3(0, -cos(pitch), -sin(pitch)), away = SIMD3(0, -sin(pitch), cos(pitch)), along = simd_normalize(SIMD3(cos(a), 0, 0) + away * sin(a)), wide = width * w / f
+        let toward = s.lamp?.toward ?? light?.toward ?? SIMD3(-0.4, 0.7, 0.6), local = SIMD3(toward.x * cos(a) - toward.z * sin(a), toward.y, toward.x * sin(a) + toward.z * cos(a))
+        var item = WallObject(kind: kind, middle: SIMD3((s.x - 0.5) * w / f, (s.y - 0.5) * h / f, 1), along: along, up: up, size: SIMD2(wide, wide * aspect), light: local, left: .one * 0.85, right: .one * 0.85)
+        item.shadow = s.shadow
+        if let light {
+            let c = corners(item); item.left = light.white(near: c[0], c[3]); item.right = light.white(near: c[1], c[2]); item.black = light.darkest
+            // A light set by hand brightens the side it comes from.
+            if let lamp = s.lamp { let lean = lamp.toward.x * 0.14; item.left = simd_clamp(item.left * (1 - lean), .zero, .one); item.right = simd_clamp(item.right * (1 + lean), .zero, .one) }
+        }
+        return item
     }
-    /// Painted board with a fine border and a screw in each corner.
-    private static func draw(_ banner: Banner) -> CGImage? {
-        let wide: CGFloat = 960, pad: CGFloat = 62, c = Look.rgb(banner.color) ?? .one, ink = Banner.ink(on: banner.color), paint = NSColor(srgbRed: c.x, green: c.y, blue: c.z, alpha: 1), mark: CGFloat = banner.icon ? 150 : 0, room = wide - pad * 2 - (mark > 0 ? mark + 34 : 0)
-        let style = NSMutableParagraphStyle(); style.alignment = banner.icon ? .left : .center; style.lineHeightMultiple = 0.96; var points: CGFloat = 92, words = NSAttributedString(), tall: CGFloat = 0
+    /// Top left, top right, bottom right, bottom left, in picture points.
+    func corners(_ o: WallObject) -> [CGPoint] {
+        let frame = FigureComposer.size; return [(-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)].map { let v = o.middle + o.along * (o.size.x * $0.0) + o.up * (o.size.y * $0.1), z = max(0.12, v.z); return CGPoint(x: Double(frame.width) / 2 + v.x / z * Self.focal, y: Double(frame.height) / 2 + v.y / z * Self.focal) }
+    }
+    func corners(_ placement: Placement) -> [CGPoint] { corners(object(placement, light: nil)) }
+    func bounds(_ placement: Placement) -> CGRect { let c = corners(placement), xs = c.map(\.x), ys = c.map(\.y); return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!) }
+}
+
+/// Draws wall items, and only again when something about them or the light has changed.
+public final class WallPainter {
+    private let renderer = WallRenderer()
+    private struct Kept { let face: CGImage, object: WallObject, layer: CIImage }
+    private var kept: Kept?
+    public init() {}
+    public func layer(_ item: WallItem, placement: Placement, light: RoomLight?) -> CIImage? {
+        let object = item.object(placement, light: light), frame = CGRect(origin: .zero, size: FigureComposer.size)
+        if let kept, kept.face === item.face, Self.same(kept.object, object) { return kept.layer }
+        let box = item.bounds(placement), room = max(16, box.width * 0.14), area = box.insetBy(dx: -room, dy: -room).integral.intersection(frame)
+        guard !area.isEmpty, let drawn = renderer?.image(object, art: item.face, area: area, size: frame.size, focal: WallItem.focal) else { return nil }
+        // As soft as the webcam itself, or it would look pasted on.
+        let layer = CIImage(cgImage: drawn).transformed(by: CGAffineTransform(translationX: area.minX, y: frame.height - area.maxY)).applyingGaussianBlur(sigma: item.kind == .sign ? 0.6 : 0.5).cropped(to: frame)
+        kept = Kept(face: item.face, object: object, layer: layer); return layer
+    }
+    private static func same(_ a: WallObject, _ b: WallObject) -> Bool { a.middle == b.middle && a.along == b.along && a.up == b.up && a.size == b.size && a.shadow == b.shadow && simd_distance(a.light, b.light) < 0.02 && simd_distance(a.left, b.left) < 0.008 && simd_distance(a.right, b.right) < 0.008 && abs(a.black - b.black) < 0.01 }
+}
+
+extension Banner {
+    /// The banner laid out like a printed safety notice: a coloured heading over plain words, or one painted colour without the symbol.
+    func sign() -> CGImage? {
+        let wide: CGFloat = 1200, pad: CGFloat = 76, c = Look.rgb(color) ?? .one, paint = NSColor(srgbRed: c.x, green: c.y, blue: c.z, alpha: 1), onPaint = Self.ink(on: color), head: CGFloat = icon ? 236 : 0, plain = !icon
+        func font(_ size: CGFloat) -> NSFont { NSFont(name: "DINAlternate-Bold", size: size) ?? .systemFont(ofSize: size, weight: .bold) }
+        let style = NSMutableParagraphStyle(); style.alignment = .center; style.lineHeightMultiple = 0.98; var points: CGFloat = 138, words = NSAttributedString(), tall: CGFloat = 0; let room = wide - pad * 2
         // As large as fits in three lines.
-        repeat { words = NSAttributedString(string: banner.text, attributes: [.font: NSFont.systemFont(ofSize: points, weight: .bold), .foregroundColor: ink, .paragraphStyle: style]); tall = ceil(words.boundingRect(with: CGSize(width: room, height: 1e5), options: [.usesLineFragmentOrigin, .usesFontLeading]).height); if tall <= points * 3.7, longest(words) <= room { break }; points -= 4 } while points > 34
-        let high = max(tall, mark) + pad * 2
+        repeat { let looks: [NSAttributedString.Key: Any] = [.font: font(points), .foregroundColor: plain ? onPaint : NSColor(white: 0.07, alpha: 1), .paragraphStyle: style]; words = NSAttributedString(string: text, attributes: looks); tall = ceil(words.boundingRect(with: CGSize(width: room, height: 1e5), options: [.usesLineFragmentOrigin, .usesFontLeading]).height); if tall <= points * 3.8, text.split(separator: " ").allSatisfy({ NSAttributedString(string: String($0), attributes: looks).size().width <= room }) { break }; points -= 5 } while points > 44
+        let high = head + tall + pad * (plain ? 2.1 : 1.7)
         guard let context = CGContext(data: nil, width: Int(wide), height: Int(high), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false); defer { NSGraphicsContext.restoreGraphicsState() }
-        let all = CGRect(x: 0, y: 0, width: wide, height: high), board = NSBezierPath(roundedRect: all, xRadius: 26, yRadius: 26); paint.setFill(); board.fill(); board.addClip()
-        NSGradient(colors: [NSColor.white.withAlphaComponent(0.13), .clear, NSColor.black.withAlphaComponent(0.10)])?.draw(in: all, angle: -78)
-        // Thin edges: lit along the top, dark below, as on anything with thickness.
-        NSColor.white.withAlphaComponent(0.45).setFill(); CGRect(x: 0, y: high - 5, width: wide, height: 5).fill(); NSColor.black.withAlphaComponent(0.32).setFill(); CGRect(x: 0, y: 0, width: wide, height: 8).fill()
-        let line = NSBezierPath(roundedRect: all.insetBy(dx: 20, dy: 20), xRadius: 15, yRadius: 15); line.lineWidth = 6; ink.withAlphaComponent(0.85).setStroke(); line.stroke()
-        for x in [40.0, Double(wide) - 40] { for y in [40.0, Double(high) - 40] { let screw = CGRect(x: x - 9, y: y - 9, width: 18, height: 18); NSGradient(colors: [NSColor(white: 0.93, alpha: 1), NSColor(white: 0.55, alpha: 1)])?.draw(in: NSBezierPath(ovalIn: screw), angle: -60); NSColor(white: 0.3, alpha: 1).setStroke(); let slot = NSBezierPath(); slot.move(to: CGPoint(x: x - 5, y: y - 3)); slot.line(to: CGPoint(x: x + 5, y: y + 3)); slot.lineWidth = 2.4; slot.stroke() } }
-        if mark > 0, let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 118, weight: .semibold).applying(.init(paletteColors: [paint, ink]))) { let s = symbol.size, k = min(mark / s.width, mark / s.height); symbol.draw(in: CGRect(x: pad + 8, y: (high - s.height * k) / 2 + 4, width: s.width * k, height: s.height * k)) }
-        words.draw(with: CGRect(x: pad + (mark > 0 ? mark + 34 : 0), y: (high - tall) / 2, width: room, height: tall), options: [.usesLineFragmentOrigin, .usesFontLeading]); return context.makeImage()
-    }
-    private static func longest(_ text: NSAttributedString) -> CGFloat { let looks = text.attributes(at: 0, effectiveRange: nil); return text.string.split(separator: " ").map { NSAttributedString(string: String($0), attributes: looks).size().width }.max() ?? 0 }
-
-    /// Corners in the picture: top left, top right, bottom right, bottom left. Seen through the same lens and tilt as Thea.
-    func corners(_ placement: Placement) -> [CGPoint] {
-        let frame = FigureComposer.size, w = Double(frame.width), h = Double(frame.height), f = h * 1.04, p = placement.valid, s = spot.valid, pitch = atan((0.5 - p.horizon) * h / f), a = s.turn * .pi / 180
-        // Camera space: x right, y down, z ahead. The room's upright leans with the camera's tilt.
-        let up = SIMD3(0, -cos(pitch), -sin(pitch)), flat = SIMD3(0, -sin(pitch), cos(pitch)), along = SIMD3(cos(a), 0, 0) + flat * sin(a)
-        let middle = SIMD3((s.x - 0.5) * w / f, (s.y - 0.5) * h / f, 1), wide = 0.235 * size * w / f, tall = wide * Double(aspect)
-        func seen(_ v: SIMD3<Double>) -> CGPoint { let z = max(0.15, v.z); return CGPoint(x: w / 2 + v.x / z * f, y: h / 2 + v.y / z * f) }
-        return [(-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)].map { seen(middle + along * (wide * $0.0) + up * (tall * $0.1)) }
-    }
-    func contains(_ point: CGPoint, _ placement: Placement, slack: CGFloat = 14) -> Bool { let c = corners(placement); return CGRect(x: c.map(\.x).min()!, y: c.map(\.y).min()!, width: c.map(\.x).max()! - c.map(\.x).min()!, height: c.map(\.y).max()! - c.map(\.y).min()!).insetBy(dx: -slack, dy: -slack).contains(point) }
-
-    /// The sign and its shadow, lit like the wall it hangs on. Lay it over the empty room, under everyone.
-    public func layer(_ placement: Placement, light: RoomLight?) -> CIImage {
-        let c = corners(placement), high = FigureComposer.size.height; func up(_ p: CGPoint) -> CIVector { CIVector(x: p.x, y: high - p.y) }
-        func hang(_ image: CIImage) -> CIImage { image.applyingFilter("CIPerspectiveTransform", parameters: ["inputTopLeft": up(c[0]), "inputTopRight": up(c[1]), "inputBottomRight": up(c[2]), "inputBottomLeft": up(c[3])]) }
-        var art = CIImage(cgImage: face); let extent = art.extent
-        if let light {
-            var left = light.white(near: c[0], c[3]), right = light.white(near: c[1], c[2])
-            // A light set by hand brightens the side it comes from.
-            if let lamp = spot.lamp { let lean = lamp.toward.x * 0.14; left *= 1 - lean; right *= 1 + lean; left = simd_clamp(left, .zero, .one); right = simd_clamp(right, .zero, .one) }
-            let shade = CIFilter(name: "CILinearGradient", parameters: ["inputPoint0": CIVector(x: 0, y: 0), "inputPoint1": CIVector(x: extent.width, y: 0), "inputColor0": CIColor(red: left.x, green: left.y, blue: left.z), "inputColor1": CIColor(red: right.x, green: right.y, blue: right.z)])!.outputImage!.cropped(to: extent)
-            art = shade.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: art]).applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: art])
+        let all = CGRect(x: 0, y: 0, width: wide, height: high); (plain ? paint : NSColor(white: 0.97, alpha: 1)).setFill(); all.fill()
+        let border = NSBezierPath(roundedRect: all.insetBy(dx: 17, dy: 17), xRadius: 18, yRadius: 18); border.lineWidth = 9; (plain ? onPaint : NSColor(white: 0.07, alpha: 1)).setStroke()
+        if head > 0 {
+            let band = CGRect(x: 0, y: high - head, width: wide, height: head); paint.setFill(); NSGraphicsContext.saveGraphicsState(); border.addClip(); band.fill(); NSGraphicsContext.restoreGraphicsState(); NSColor(white: 0.07, alpha: 1).setFill(); CGRect(x: 17, y: high - head - 9, width: wide - 34, height: 9).fill()
+            let title = NSAttributedString(string: "NOTICE", attributes: [.font: font(158), .foregroundColor: onPaint, .kern: 14]), size = title.size(); var x = (wide - size.width) / 2
+            if let symbol = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 128, weight: .bold).applying(.init(paletteColors: [paint, onPaint]))) { let k = 142 / symbol.size.height, w = symbol.size.width * k; x = (wide - size.width - w - 44) / 2; symbol.draw(in: CGRect(x: x, y: band.midY - 67, width: w, height: 142)); x += w + 44 }
+            title.draw(at: CGPoint(x: x, y: band.midY - size.height / 2 - 6))
         }
-        let toward = spot.lamp?.toward ?? light?.toward ?? SIMD3(-0.4, 0.7, 0.6), strength = spot.valid.shadow, reach = CGFloat(hypot(c[1].x - c[0].x, c[1].y - c[0].y)) * 0.022, black = hang(CIImage(cgImage: face)).applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: strength)])
-        func shadow(_ far: CGFloat, _ blur: Double, _ dark: Double) -> CIImage { black.transformed(by: CGAffineTransform(translationX: -toward.x * far, y: -max(0.35, toward.y) * far)).applyingGaussianBlur(sigma: blur).applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: dark)]) }
-        // As soft as the webcam itself, or it would look pasted on.
-        return hang(art).applyingGaussianBlur(sigma: 0.55).composited(over: shadow(reach * 0.5, 1.6, 0.5)).composited(over: shadow(reach * 2.2, 7, 0.42)).cropped(to: CGRect(origin: .zero, size: FigureComposer.size))
+        border.stroke(); words.draw(with: CGRect(x: pad, y: (high - head - tall) / 2 + (plain ? 0 : 2), width: room, height: tall), options: [.usesLineFragmentOrigin, .usesFontLeading]); return context.makeImage()
     }
+    public func wallItem(_ spot: WallSpot) -> WallItem? { sign().map { WallItem(face: $0, kind: .sign, spot: spot, width: 0.2 * size) } }
 }
 
 extension RoomLight {
+    private func at(_ x: Int, _ y: Int) -> SIMD3<Double> { let i = (min(Self.height - 1, max(0, y)) * Self.width + min(Self.width - 1, max(0, x))) * 4; return SIMD3(Double(pixels[i + 2]), Double(pixels[i + 1]), Double(pixels[i])) / 255 }
+    private var sorted: [SIMD3<Double>] { stride(from: 0, to: pixels.count, by: 16).map { SIMD3(Double(pixels[$0 + 2]), Double(pixels[$0 + 1]), Double(pixels[$0])) / 255 }.sorted { $0.sum() < $1.sum() } }
     /// What something white would look like at this place: the wall's own colour, or the room's brightest parts if the wall is dark.
     func white(near a: CGPoint, _ b: CGPoint) -> SIMD3<Double> {
-        func at(_ x: Int, _ y: Int) -> SIMD3<Double> { let i = (min(Self.height - 1, max(0, y)) * Self.width + min(Self.width - 1, max(0, x))) * 4; return SIMD3(Double(pixels[i + 2]), Double(pixels[i + 1]), Double(pixels[i])) / 255 }
         let x = Int((a.x + b.x) / 2 / FigureComposer.size.width * CGFloat(Self.width)), y = Int((a.y + b.y) / 2 / FigureComposer.size.height * CGFloat(Self.height)); var wall = SIMD3<Double>.zero; for j in -1...1 { for i in -1...1 { wall += at(x + i, y + j) / 9 } }
-        let bright = stride(from: 0, to: pixels.count, by: 16).map { SIMD3(Double(pixels[$0 + 2]), Double(pixels[$0 + 1]), Double(pixels[$0])) / 255 }.sorted { $0.sum() < $1.sum() }, room = bright[bright.count * 85 / 100]
-        let base = wall.sum() * 1.08 > room.sum() * 0.8 ? wall * 1.08 : room * 0.8, grey = base.sum() / 3
-        return simd_clamp(SIMD3(repeating: grey) * 0.35 + base * 0.65, SIMD3(repeating: 0.22), SIMD3(repeating: 1))
+        let all = sorted, room = all[all.count * 85 / 100], base = wall.sum() * 1.06 > room.sum() * 0.8 ? wall * 1.06 : room * 0.8, grey = base.sum() / 3
+        return simd_clamp(SIMD3(repeating: grey) * 0.25 + base * 0.75, SIMD3(repeating: 0.2), SIMD3(repeating: 1))
     }
+    /// Webcams never show true black in a lit room.
+    var darkest: Double { let all = sorted; return min(0.16, all[all.count * 2 / 100].sum() / 3 * 0.75) }
 }
 #endif

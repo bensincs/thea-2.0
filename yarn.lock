@@ -827,6 +827,31 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@iconify-json/logos@npm:1.2.21":
+  version: 1.2.21
+  resolution: "@iconify-json/logos@npm:1.2.21"
+  dependencies:
+    "@iconify/types": "npm:*"
+  checksum: 10c0/f4992df648dc9777bee749909a680fff93afb9c6d63c00f8b8d3c444fa9366c9e59de7b764f40aa278ad74f75b25220f56c92442fe46c0535edb0acc4e9e1163
+  languageName: node
+  linkType: hard
+
+"@iconify-json/lucide@npm:1.2.169":
+  version: 1.2.169
+  resolution: "@iconify-json/lucide@npm:1.2.169"
+  dependencies:
+    "@iconify/types": "npm:*"
+  checksum: 10c0/8f162babd520154e280c1702e4193e5211696ae5afdea47236ec6b0dd13e8c606457801f376926480a16805caf130f6a8dfcf00916b270e8ed662660b2c69317
+  languageName: node
+  linkType: hard
+
+"@iconify/types@npm:*":
+  version: 2.0.0
+  resolution: "@iconify/types@npm:2.0.0"
+  checksum: 10c0/65a3be43500c7ccacf360e136d00e1717f050b7b91da644e94370256ac66f582d59212bdb30d00788aab4fc078262e91c95b805d1808d654b72f6d2072a7e4b2
+  languageName: node
+  linkType: hard
+
 "@isaacs/nonrecursive-glob-match@npm:^1.1.0":
   version: 1.1.9
   resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.9"
@@ -1121,6 +1146,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@thea/server@workspace:apps/server"
   dependencies:
+    "@iconify-json/logos": "npm:1.2.21"
+    "@iconify-json/lucide": "npm:1.2.169"
     "@thea/backup": "workspace:*"
     "@thea/brain": "workspace:*"
     "@thea/db": "workspace:*"

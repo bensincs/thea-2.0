@@ -151,6 +151,8 @@ export class Store {
     this.db.prepare("INSERT INTO turns VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET text=excluded.text,complete=excluded.complete").run(id, session, speaker, text, Date.now(), Number(complete));
     return this.getTurn(id)!;
   }
+  /** Corrects who said a turn, once the sound has shown it. */
+  speaker(id: string, speaker: Speaker) { this.db.prepare("UPDATE turns SET speaker=? WHERE id=?").run(speaker, id); }
   getTurn(id: string): Turn | undefined {
     const row = this.db.prepare("SELECT * FROM turns WHERE id=?").get(id);
     return row ? { ...row, complete: Boolean(row.complete) } as unknown as Turn : undefined;

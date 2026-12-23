@@ -20,18 +20,20 @@ public struct FigureComposer {
         return webcam.transformed(by: CGAffineTransform(translationX: -webcam.extent.midX, y: -webcam.extent.midY).concatenating(CGAffineTransform(scaleX: scale, y: scale)).concatenating(CGAffineTransform(translationX: frame.midX, y: frame.midY))).cropped(to: frame).composited(over: blank)
     }
     /// `people` is white where someone stands in front of her.
-    public func image(webcam: CIImage?, pose: Pose, placement: Placement? = nil, light: RoomLight? = nil, people: CIImage? = nil, sign: WallSign? = nil) -> CIImage {
+    public func image(webcam: CIImage?, pose: Pose, placement: Placement? = nil, light: RoomLight? = nil, people: CIImage? = nil, wall: [(layer: CIImage, behindPeople: Bool)] = []) -> CIImage {
         let plain = fit(webcam), mask = people.map { Self.crisp($0, over: plain) }; var base = plain
         /// Puts the real people back on top of something added to the room.
         func behind(_ added: CIImage) -> CIImage { mask.map { plain.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: added, kCIInputMaskImageKey: $0]).cropped(to: plain.extent) } ?? added }
-        if let sign { let hung = sign.layer(placement ?? Placement(), light: light).composited(over: plain); base = sign.spot.behindPeople ? behind(hung) : hung }
+// Things people pass in front of go up first, or restoring the people would wipe the others away.
+        for item in wall where item.behindPeople { base = item.layer.composited(over: base) }; if wall.contains(where: \.behindPeople) { base = behind(base) }
+        for item in wall where !item.behindPeople { base = item.layer.composited(over: base) }
         if let placement, placement.inRoom, let light {
             let camera = RoomCamera(placement, size: Self.size)
             if let thea = FigureRenderer.shared?.image(pose, width: Int(camera.crop.width), height: Int(camera.crop.height), room: (camera, light)) {
                 let placed = CIImage(cgImage: thea).transformed(by: CGAffineTransform(translationX: camera.crop.minX, y: Self.size.height - camera.crop.maxY)).composited(over: base)
                 guard placement.behindPeople, let mask else { return placed }
-                // `base` rather than the bare room, so a sign in front of people stays there.
-                return (sign?.spot.behindPeople == false ? base : plain).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: placed, kCIInputMaskImageKey: mask]).cropped(to: base.extent)
+                // `base` rather than the bare room, so anything in front of people stays there.
+                return (wall.contains { !$0.behindPeople } ? base : plain).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: placed, kCIInputMaskImageKey: mask]).cropped(to: base.extent)
             }
         }
         guard let thea = Figure.image(pose, width: Int(Self.corner.width), height: Int(Self.corner.height)) else { return base }
@@ -42,6 +44,14 @@ public struct FigureComposer {
         base.applyingFilter("CIEdgePreserveUpsampleFilter", parameters: ["inputSmallImage": people, "inputSpatialSigma": 3.2, "inputLumaSigma": 0.09])
             .applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 2.6, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 2.6, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 2.6, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -0.95, y: -0.95, z: -0.95, w: 0)]).applyingFilter("CIColorClamp").clampedToExtent().applyingGaussianBlur(sigma: 0.8).cropped(to: base.extent)
     }
+    /// The fine moving noise every webcam has. Without it, something added looks painted on.
+    public static func grainy(_ layer: CIImage, frame: Int) -> CIImage {
+        guard let noise = CIFilter(name: "CIRandomGenerator")?.outputImage else { return layer }; let area = layer.extent, k = 0.026
+        let fine = noise.transformed(by: CGAffineTransform(translationX: CGFloat(frame * 97 % 499), y: CGFloat(frame * 53 % 487))).cropped(to: area).applyingGaussianBlur(sigma: 0.6).applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: k * 0.7, y: k * 0.4, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -k / 2, y: -k / 2, z: -k * 0.55, w: 1)])
+        // Only on the object itself, never on the shadow around it.
+        let held = fine.applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: layer]).applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0)])
+        return held.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: layer]).cropped(to: area)
+    }
     public func light(in webcam: CIImage?, placement: Placement, context: CIContext) -> RoomLight {
         let small = fit(webcam).applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: CGFloat(RoomLight.height) / Self.size.height, kCIInputAspectRatioKey: 1])
         var pixels = [UInt8](repeating: 0, count: RoomLight.width * RoomLight.height * 4)
@@ -49,14 +59,14 @@ public struct FigureComposer {
         return RoomLight(pixels: pixels, feet: placement)
     }
     /// Camera tilt and a clear bit of floor, worked out from the picture itself.
-    public func fitted(_ start: Placement, webcam: CIImage, people: CIImage?, context: CIContext, sign: WallSign? = nil, keeping: Bool = false) -> (placement: Placement, foundAngle: Bool, wall: SIMD2<Double>?) {
+    public func fitted(_ start: Placement, webcam: CIImage, people: CIImage?, context: CIContext, item: WallItem? = nil, keeping: Bool = false) -> (placement: Placement, foundAngle: Bool, wall: SIMD2<Double>?) {
         let w = RoomFinder.width, h = RoomFinder.height, small = CGRect(x: 0, y: 0, width: w, height: h)
         var pixels = [UInt8](repeating: 0, count: w * h * 4), mask: [UInt8]?
         context.render(fit(webcam).transformed(by: CGAffineTransform(scaleX: CGFloat(w) / Self.size.width, y: CGFloat(h) / Self.size.height)), toBitmap: &pixels, rowBytes: w * 4, bounds: small, format: .BGRA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         if let people { var one = [UInt8](repeating: 0, count: w * h); context.render(people.transformed(by: CGAffineTransform(scaleX: CGFloat(w) / people.extent.width, y: CGFloat(h) / people.extent.height)), toBitmap: &one, rowBytes: w, bounds: small, format: .R8, colorSpace: nil); mask = one }
         let finder = RoomFinder(pixels: pixels, people: mask), horizon = finder.horizon()
         var next = start; next.inRoom = true; next.lamp = nil; if let horizon { next.horizon = horizon }
-        let stands = finder.place(next.valid); return (stands, horizon != nil, sign.flatMap { finder.wall(width: 0.235 * $0.size, aspect: Double($0.aspect), avoiding: keeping ? start : stands) })
+        let stands = finder.place(next.valid); return (stands, horizon != nil, item.flatMap { finder.wall(width: $0.width, aspect: $0.aspect, avoiding: keeping ? start : stands) })
     }
     /// Finds people in the picture, on this Mac only.
     public static func people(in buffer: CVPixelBuffer) -> CIImage? {
@@ -78,27 +88,55 @@ public struct FigureComposer {
     @Published public private(set) var installing = false
     @Published public var selected: String { didSet { defaults.set(selected, forKey: "camera.webcam"); if engine.running { engine.stop(); update() } } }
     /// Where she stands. Changed by dragging her in the preview.
-    @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement"); if words != nil { drawCaption() }; if board != nil { drawBoard() } } }
+    @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement"); if words != nil { drawCaption() }; placeAnnotation() } }
     @Published public var previewing = false { didSet { update() } }
     /// Kept on this Mac, so it works at once and never appears on another Mac by surprise.
     @Published public var bannerOn: Bool { didSet { defaults.set(bannerOn, forKey: "camera.banner"); drawBanner() } }
     var banner = Banner() { didSet { if banner != oldValue { drawBanner() } } }
-    /// Where the sign hangs in this room.
-    @Published public var signSpot: SignSpot { didSet { defaults.set(try? JSONEncoder().encode(signSpot.valid), forKey: "camera.sign"); if var sign = engine.sign { sign.spot = signSpot.valid; engine.sign = sign } } }
-    /// Moves whichever is under the pointer: the sign, or Thea.
-    enum Held { case thea, sign }
-    func grab(_ point: CGPoint) -> Held? { if let sign = engine.sign, sign.contains(point, placement) { return .sign }; return placement.inRoom ? .thea : nil }
+    /// Things that can hang on the wall. Where they hang belongs to this room.
+    public enum Hung: String, CaseIterable { case sign, annotation; var start: WallSpot { self == .sign ? WallSpot() : WallSpot(x: 0.24, y: 0.27) } }
+    @Published public var signSpot: WallSpot { didSet { keep(signSpot, .sign) } }
+    @Published public var annotationSpot: WallSpot { didSet { keep(annotationSpot, .annotation) } }
+    @Published public var annotationPlace: AnnotationPlace { didSet { defaults.set(annotationPlace.rawValue, forKey: "camera.annotationPlace"); drawAnnotation() } }
+    @Published public var annotationSize: Double { didSet { defaults.set(annotationSize, forKey: "camera.annotationSize"); placeAnnotation() } }
+    private func keep(_ spot: WallSpot, _ thing: Hung) { defaults.set(try? JSONEncoder().encode(spot.valid), forKey: "camera.spot." + thing.rawValue); engine.move(thing, to: spot.valid); if thing == .annotation { engine.panelBehind = spot.behindPeople } }
+    /// Whatever is under the pointer moves: something on the wall, or Thea.
+    enum Held: Equatable { case thea, hung(Hung) }
+    func grab(_ point: CGPoint) -> Held? { for thing in [Hung.annotation, .sign] { if let item = engine.items[thing], item.bounds(placement).insetBy(dx: -14, dy: -14).contains(point) { return .hung(thing) } }; return placement.inRoom ? .thea : nil }
     private func drawBanner() {
-        let sign = bannerOn && banner.shape == .sign; engine.sign = sign ? WallSign(banner, spot: signSpot.valid) : nil
-        engine.banner = bannerOn && !sign ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption(); if board != nil { drawBoard() }
+        let sign = bannerOn && banner.shape == .sign; engine.items[.sign] = sign ? banner.wallItem(signSpot.valid) : nil
+        engine.banner = bannerOn && !sign ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption(); placeAnnotation()
     }
 
-    var board: Board? { didSet { if board != oldValue { ticking?.invalidate(); ticking = nil; drawBoard(); if board?.ends != nil { ticking = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.drawBoard() } } } } } }
-    private var ticking: Timer?
-    private func drawBoard() {
-        engine.board = board.flatMap { BoardArt($0, placement: placement, look: Figure.look, clear: engine.banner?.extent.height ?? 0, foot: captionsOn && captionPlace == .bottom ? 140 : 0) }?.layer
-        if board?.remaining() == 0 { ticking?.invalidate(); ticking = nil }
+    /// Called when the last app stops using Thea Camera, so nothing is still up when the next meeting starts.
+    var unwatched: () -> Void = {}
+    var annotation: Annotation? { didSet { if annotation != oldValue { sampling?.cancel(); drawAnnotation() } } }
+    private let page = AnnotationPage()
+    private var picture_: CGImage?, drawing: Task<Void, Never>?, sampling: Task<Void, Never>?, sample_: Annotation?
+    private func drawAnnotation() {
+        drawing?.cancel(); guard let wanted = annotation ?? sample_ else { picture_ = nil; placeAnnotation(); return }
+        drawing = Task { [weak self] in
+            repeat {
+                guard let self, !Task.isCancelled else { return }
+                let made = await self.page.draw(wanted, look: Figure.look, screen: self.annotationPlace == .wall); guard !Task.isCancelled else { return }
+                if let made { self.picture_ = made; self.placeAnnotation() }
+                // A countdown is redrawn each second until it runs out.
+                guard let ends = wanted.ends, ends / 1000 + 1 > Date().timeIntervalSince1970 else { return }
+                try? await Task.sleep(for: .seconds(1 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) + 0.02))
+            } while !Task.isCancelled
+        }
     }
+    private func placeAnnotation() {
+        guard let page = picture_ else { engine.panel = nil; engine.items[.annotation] = nil; return }
+        if annotationPlace == .wall { engine.panel = nil; engine.items[.annotation] = WallItem(face: page, kind: .screen, spot: annotationSpot.valid, width: 0.32 * annotationSize) }
+        else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.panel(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0, foot: captionsOn && captionPlace == .bottom ? 140 : 0) }
+    }
+    /// Something to place while nothing is showing.
+    func sampleAnnotation() {
+        sample_ = Annotation(html: "<h1>Agenda</h1><ul class='ticks'><li class='done'>Budget</li><li>Hiring</li><li>Launch date</li></ul>", width: "medium", ends: nil); drawAnnotation(); sampling?.cancel()
+        sampling = Task { [weak self] in try? await Task.sleep(for: .seconds(30)); guard let self, !Task.isCancelled else { return }; self.sample_ = nil; self.drawAnnotation() }
+    }
+
     @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
     @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); sample() } }
     private var words: String?, fading: Task<Void, Never>?
@@ -122,10 +160,10 @@ public struct FigureComposer {
     nonisolated static let extensionID = "dev.bensinclair.thea.camera"
 
     public init(speech: SpeechLevel, defaults: UserDefaults = .standard) {
-        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner"); captionsOn = defaults.bool(forKey: "camera.captions"); signSpot = defaults.data(forKey: "camera.sign").flatMap { try? JSONDecoder().decode(SignSpot.self, from: $0) } ?? SignSpot(); captionPlace = defaults.string(forKey: "camera.captionPlace").flatMap(Caption.Place.init) ?? .bubble
+        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner"); captionsOn = defaults.bool(forKey: "camera.captions"); func spot(_ thing: Hung) -> WallSpot { defaults.data(forKey: "camera.spot." + thing.rawValue).flatMap { try? JSONDecoder().decode(WallSpot.self, from: $0) } ?? thing.start }; signSpot = spot(.sign); annotationSpot = spot(.annotation); annotationPlace = defaults.string(forKey: "camera.annotationPlace").flatMap(AnnotationPlace.init) ?? .camera; annotationSize = defaults.object(forKey: "camera.annotationSize") as? Double ?? 1; captionPlace = defaults.string(forKey: "camera.captionPlace").flatMap(Caption.Place.init) ?? .bubble
         placement = defaults.data(forKey: "camera.placement").flatMap { try? JSONDecoder().decode(Placement.self, from: $0) } ?? Placement()
         super.init()
-        engine.placement = placement.valid; drawBanner()
+        engine.placement = placement.valid; engine.panelBehind = annotationSpot.behindPeople; drawBanner()
         following = speech.$value.sink { [engine] in engine.level = $0 }
         engine.onPicture = { [weak self] picture in Task { @MainActor in if self?.previewing == true { self?.picture = picture } } }
     }
@@ -145,7 +183,7 @@ public struct FigureComposer {
     private func update() {
         let camera = VirtualCamera.find(), viewers = camera?.viewers ?? 0
         if installed != (camera != nil) { installed = camera != nil }
-        if watched != (viewers > 0) { watched = viewers > 0 }
+        if watched != (viewers > 0) { watched = viewers > 0; if !watched, installed { unwatched() } }
         engine.publish(to: watched ? camera : nil); engine.preview = previewing
         guard watched || previewing else { if engine.running { engine.stop() }; if picture != nil { picture = nil }; return }
         guard !engine.running else { return }
@@ -164,20 +202,24 @@ public struct FigureComposer {
         guard !fitting else { return }
         fitting = true; fitNote = nil
         Task {
-            if let found = await engine.fit(placement) { placement = found.placement; if let wall = found.wall { signSpot.x = wall.x; signSpot.y = wall.y }; fitNote = found.foundAngle ? "Fitted to this room. Drag her if you would like her somewhere else." : "Placed on clear floor, but there were too few upright lines to read the camera angle. Adjust it below." }
+            if let found = await engine.fit(placement, item: .sign) { placement = found.placement; if let wall = found.wall { signSpot.x = wall.x; signSpot.y = wall.y }; fitNote = found.foundAngle ? "Fitted to this room. Drag her if you would like her somewhere else." : "Placed on clear floor, but there were too few upright lines to read the camera angle. Adjust it below." }
             else { fitNote = "Turn on the preview first." }
             fitting = false
         }
     }
-    @Published public private(set) var signNote: String?
-    /// Looks for plain wall for the sign, leaving Thea where she is.
-    public func hangSign() {
+    @Published public private(set) var hangNote: (thing: Hung, text: String)?
+    /// Looks for plain wall, leaving Thea where she is.
+    public func hang(_ thing: Hung) {
         guard !fitting else { return }
-        fitting = true; signNote = nil
+        fitting = true; hangNote = nil
         Task {
-            if let found = await engine.fit(placement, keeping: true) { if let wall = found.wall { signSpot.x = wall.x; signSpot.y = wall.y; if found.foundAngle { placement.horizon = found.placement.horizon }; signNote = "Hung on the clearest wall." } else { signNote = "There is no clear wall big enough. Make it smaller, or drag it where you want." } }
-            else { signNote = "Turn on the preview first." }
-            fitting = false
+            let text: String
+            if engine.items[thing] == nil { text = "Show a sample first, so there is something to hang." }
+            else if let found = await engine.fit(placement, keeping: true, item: thing) {
+                if found.foundAngle { placement.horizon = found.placement.horizon }
+                if let wall = found.wall { if thing == .sign { signSpot.x = wall.x; signSpot.y = wall.y } else { annotationSpot.x = wall.x; annotationSpot.y = wall.y }; text = "Hung on the clearest wall." } else { text = "There is no clear wall big enough. Make it smaller, or drag it where you want." }
+            } else { text = "Turn on the preview first." }
+            hangNote = (thing, text); fitting = false
         }
     }
     public func install() { request(.activationRequest(forExtensionWithIdentifier: Self.extensionID, queue: .main)) }
@@ -208,9 +250,13 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let composer = FigureComposer(), context = CIContext(options: [.cacheIntermediates: false])
     // Everything below is touched only on `queue`, apart from these locked values.
     private let lock = NSLock()
-    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false, _banner: CIImage?, _caption: CIImage?, _board: CIImage?, _sign: WallSign?
-    var sign: WallSign? { get { lock.withLock { _sign } } set { lock.withLock { _sign = newValue } } }
-    var board: CIImage? { get { lock.withLock { _board } } set { lock.withLock { _board = newValue } } }
+    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false, _banner: CIImage?, _caption: CIImage?, _panel: CIImage?, _panelBehind = true, _items: [TheaCamera.Hung: WallItem] = [:]
+    var panel: CIImage? { get { lock.withLock { _panel } } set { lock.withLock { _panel = newValue } } }
+    /// Like a weather presenter: the panel is behind whoever is in the picture.
+    var panelBehind: Bool { get { lock.withLock { _panelBehind } } set { lock.withLock { _panelBehind = newValue } } }
+    var items: [TheaCamera.Hung: WallItem] { get { lock.withLock { _items } } set { lock.withLock { _items = newValue } } }
+    func move(_ thing: TheaCamera.Hung, to spot: WallSpot) { lock.withLock { _items[thing]?.spot = spot } }
+    private let painters: [TheaCamera.Hung: WallPainter] = Dictionary(uniqueKeysWithValues: TheaCamera.Hung.allCases.map { ($0, WallPainter()) })
     var caption: CIImage? { get { lock.withLock { _caption } } set { lock.withLock { _caption = newValue } } }
     var banner: CIImage? { get { lock.withLock { _banner } } set { lock.withLock { _banner = newValue } } }
     var level: Float { get { lock.withLock { _level } } set { lock.withLock { _level = newValue } } }
@@ -254,17 +300,19 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
 
     private func draw() {
         count += 1
-        let placement = placement, sign = sign, wantsPeople = placement.inRoom && placement.behindPeople || sign?.spot.behindPeople == true, seen = wantsPeople ? lock.withLock { _seen } : nil
+        let placement = placement, items = items, panel = panel, behind = panelBehind, wantsPeople = panel != nil && behind || placement.inRoom && placement.behindPeople || items.values.contains { $0.spot.behindPeople }, seen = wantsPeople ? lock.withLock { _seen } : nil
         // A mask only fits the frame it was made from, so draw that frame.
         let webcam = (seen?.frame ?? latest).map { CIImage(cvPixelBuffer: $0) }
-        if placement.inRoom || sign != nil, let latest {
+        if placement.inRoom || !items.isEmpty, let latest {
             if light == nil || count % 10 == 0 { let now = composer.light(in: webcam, placement: placement, context: context); var next = light?.blended(toward: now, 0.25) ?? now; if placement.lamp != nil { next.toward = now.toward }; light = next }
             if wantsPeople { findPeople(in: latest) }
         }
         let pose = animator.step(mood, level: Double(level), time: CACurrentMediaTime())
-        var image = composer.image(webcam: webcam, pose: pose, placement: placement, light: light, people: seen?.people, sign: sign)
+        var wall = TheaCamera.Hung.allCases.compactMap { thing in items[thing].flatMap { item in painters[thing]?.layer(item, placement: placement, light: light).map { (layer: FigureComposer.grainy($0, frame: count), behindPeople: item.spot.behindPeople) } } }
+        if let panel, behind { wall.append((panel, true)) }
+        var image = composer.image(webcam: webcam, pose: pose, placement: placement, light: light, people: seen?.people, wall: wall)
         // Last, so nobody and nothing in the room can cover them.
-        if let board { image = board.composited(over: image) }
+        if let panel, !behind { image = panel.composited(over: image) }
         if let caption { image = caption.composited(over: image) }
         if let banner { image = banner.transformed(by: CGAffineTransform(translationX: 0, y: FigureComposer.size.height - banner.extent.height)).composited(over: image) }
         if let target, let buffer = render(image) { target.send(buffer) }
@@ -272,11 +320,11 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if preview, count % 2 == 0, let picture = context.createCGImage(image, from: CGRect(origin: .zero, size: FigureComposer.size)) { onPicture(picture) }
     }
     /// Looks at the room as it is now. Nil until a webcam picture has arrived.
-    func fit(_ start: Placement, keeping: Bool = false) async -> (placement: Placement, foundAngle: Bool, wall: SIMD2<Double>?)? {
+    func fit(_ start: Placement, keeping: Bool = false, item thing: TheaCamera.Hung? = nil) async -> (placement: Placement, foundAngle: Bool, wall: SIMD2<Double>?)? {
         await withCheckedContinuation { done in queue.async { [self] in
             guard let latest else { done.resume(returning: nil); return }
             nonisolated(unsafe) let frame = latest
-            vision.async { [self] in let picture = CIImage(cvPixelBuffer: frame), people = maskBuffer(composer.fit(picture)).flatMap(FigureComposer.people); done.resume(returning: composer.fitted(start, webcam: picture, people: people, context: maskContext, sign: sign, keeping: keeping)) }
+            vision.async { [self] in let picture = CIImage(cvPixelBuffer: frame), people = maskBuffer(composer.fit(picture)).flatMap(FigureComposer.people); done.resume(returning: composer.fitted(start, webcam: picture, people: people, context: maskContext, item: thing.flatMap { items[$0] }, keeping: keeping)) }
         } }
     }
     /// Runs beside the drawing, one picture at a time, so a slow Mac drops masks rather than frames.

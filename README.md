@@ -400,17 +400,28 @@ showing is kept on each Mac and switched on the **Camera** page.
 bottom. Off by default and set on each Mac. Only her own words from a call on that Mac
 are used, never other people's, WhatsApp replies or calls on other devices.
 
-The banner can also be a **sign on the wall**: a painted board hung in the room behind
-everyone, seen through the same lens as Thea, lit and shadowed by the room, with people
-passing in front. It has her controls (size, camera angle, light, shadow) plus the wall's
-angle, and **Find a clear wall** hangs it. Where it hangs is kept on each Mac.
-`TheaProbe signs FILE PICTURE` tries it on a still.
+The banner can also be a **sign on the wall**: a printed notice hung behind everyone.
+`WallRenderer` ray-traces it as a solid object through the same lens as Thea, with
+thickness, screws, the room's own light, a soft shadow and the webcam's softness and
+grain. It has her controls (size, camera angle, light, shadow, people passing in front)
+plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE PICTURE
+[HTML]` tries signs and screens on a still.
 
-**Board** lets Thea show a list, note, number, table, countdown or simple diagram in the
-picture when her owner asks. It exists only during a call in Meeting mode, starts switched
-off every time, and is taken down when it is switched off or the meeting ends. The server
-enforces that, and only the owner's own voice reaches it. She or the menu can clear it.
-`scripts/probes/board.ts --run` checks it with a guest trying too (paid).
+**Annotations** let Thea show anything she can write as HTML in the picture when her owner
+asks, over the camera or on a **screen on the wall** with the same controls. They can be
+switched on at any time, from the menu or the **Camera** page, and are cleared when no app
+is using Thea Camera any more. In Meeting mode only the owner's requests reach her.
+
+- Icons: general ones (Lucide), logos (`logo:`), and any folder of SVG files placed in
+  `.local/icons/NAME/` as `NAME:`. Microsoft's Azure set works well there; its terms allow
+  use in diagrams, so it is not bundled.
+- The server removes scripts and everything that would load; the app turns both off again
+  and draws nothing unless that block is in force.
+
+**Who said what** in a meeting comes from the two audio streams, not from voices: sound
+from the meeting is anonymous, and anything heard while the meeting is silent was the
+owner, however short. Use headphones, or other people's voices also arrive at the
+owner's microphone.
 
 **Her look** lives in `Sources/TheaFigure`: one pose model and a Metal ray tracer
 that draws her in the menu, on the webcam and in the app icon, with a flat

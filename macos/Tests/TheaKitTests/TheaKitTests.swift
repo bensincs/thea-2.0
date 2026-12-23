@@ -1,3 +1,5 @@
+import CoreImage
+import Metal
 import TheaFigure
 import XCTest
 @testable import TheaKit
@@ -100,28 +102,27 @@ final class TheaKitTests: XCTestCase {
             if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
         } } } }
     }
-    @MainActor func testTheBoardNeedsMeetingModeAndTheSwitchAndIsGoneAfterwards() {
-        let model = AppModel(defaults: UserDefaults(suiteName: "board-test")!), up = event("board", #"{"kind":"note","text":"Hello"}"#)
-        model.setDrawing(true); XCTAssertFalse(model.drawing, "not outside a meeting"); model.receive(up); XCTAssertNil(model.board)
-        model.previewCall(true); model.receive(up); XCTAssertNil(model.board, "not until switched on"); model.setDrawing(true); model.receive(up); XCTAssertEqual(model.board?.text, "Hello"); XCTAssertNotNil(model.camera.board)
-        model.receive(event("board", "null")); XCTAssertNil(model.camera.board, "Thea can clear it"); model.receive(up)
-        model.setMeeting(false); XCTAssertFalse(model.drawing); XCTAssertNil(model.camera.board); XCTAssertFalse(model.canDraw)
+    @MainActor func testAnnotationsFollowTheServerAndClearWithTheSwitch() {
+        let model = AppModel(defaults: UserDefaults(suiteName: "annotation-test")!); model.receive(event("annotations", #"{"on":true,"showing":{"html":"<p>Hi</p>","width":"medium"}}"#)); XCTAssertEqual(model.camera.annotation?.html, "<p>Hi</p>")
+        model.receive(event("annotations", #"{"on":true}"#)); XCTAssertNil(model.camera.annotation, "Thea can take it down"); model.receive(event("annotations", #"{"on":true,"showing":{"html":"x","width":"small"}}"#)); model.setAnnotations(false); XCTAssertNil(model.camera.annotation)
+        guard case .turn(let guest) = event("turn", #"{"id":"1","session":"s","speaker":"guest","text":"Hi","time":1,"complete":true}"#) else { return XCTFail() }; XCTAssertEqual(guest.speaker, "guest")
     }
-    func testBoardsStayInThePictureOppositeHer() throws {
-        let long = (0..<8).map { _ in #"{"text":"\#(String(repeating: "word ", count: 13))"}"# }.joined(separator: ","), boards = [#"{"kind":"list","title":"T","items":[\#(long)]}"#, #"{"kind":"diagram","boxes":["A","B","C","D","E","F","G","H"],"arrows":[{"from":0,"to":1},{"from":1,"to":2},{"from":2,"to":3},{"from":3,"to":4},{"from":4,"to":5},{"from":5,"to":6},{"from":6,"to":7},{"from":7,"to":0}]}"#, #"{"kind":"timer","ends":0}"#, #"{"kind":"number","value":"123456789012"}"#]
-        for json in boards { let board = try JSONDecoder().decode(Board.self, from: Data(json.utf8)); for x in [0.1, 0.89] {
-            var spot = Placement(); spot.x = x; let art = try XCTUnwrap(BoardArt(board, placement: spot, look: .standard, clear: 56, foot: 140)); XCTAssertGreaterThan(art.corner.y, 56); XCTAssertLessThanOrEqual(art.corner.y + CGFloat(art.image.height), 580); XCTAssertEqual(art.corner.x < 640, x > 0.5); XCTAssertLessThanOrEqual(art.corner.x + CGFloat(art.image.width), 1280)
-        } }
+    @MainActor func testAnnotationPagesDrawWithoutScriptsOrLoading() async throws {
+        let page = AnnotationPage(), hostile = Annotation(html: "<div style='height:200px;background:#00ff00'></div><script>document.getElementById('thea').innerHTML=''</script><img src='https://example.com/x.png' onerror=\"document.body.style.background='red'\">", width: "small", ends: nil), drawn = await page.draw(hostile, look: .standard, screen: false), image = try XCTUnwrap(drawn)
+        XCTAssertGreaterThan(image.height, 200); let c = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!; c.draw(image.cropping(to: CGRect(x: image.width / 2, y: 120, width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1)); let p = c.data!.assumingMemoryBound(to: UInt8.self); XCTAssertGreaterThan(p[1], 200, "its script did not run"); XCTAssertLessThan(p[0], 120)
+        let clock = Annotation(html: "<span class='big' data-ends='100000'></span>", width: "small", ends: 100_000), early = await page.draw(clock, look: .standard, screen: false, now: Date(timeIntervalSince1970: 10)), late = await page.draw(clock, look: .standard, screen: false, now: Date(timeIntervalSince1970: 200)); XCTAssertNotNil(early); XCTAssertNotEqual(early?.dataProvider?.data as Data?, late?.dataProvider?.data as Data?, "it counts down")
+        let wide = await page.draw(Annotation(html: "<p>Hi</p>", width: "large", ends: nil), look: .standard, screen: true); XCTAssertEqual(Double(try XCTUnwrap(wide).height) / Double(wide!.width), 0.5625, accuracy: 0.01)
     }
-    func testASignKeepsItsPlaceTurnsWithTheWallAndGoesBehindPeople() throws {
-        var spot = SignSpot(), level = Placement(), down = Placement(); level.horizon = 0.5; down.horizon = -0.2; spot.y = 0.5; let flat = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(level)
-        XCTAssertEqual((flat[0].x + flat[1].x) / 2, 640, accuracy: 1); XCTAssertEqual(flat[0].y, flat[1].y, accuracy: 0.5); XCTAssertEqual(flat[0].x, flat[3].x, accuracy: 0.5, "a level camera sees a plain rectangle"); XCTAssertEqual(flat[1].x - flat[0].x, 1280 * 0.235, accuracy: 1)
-        spot.turn = 40; let turned = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(level); XCTAssertGreaterThan(turned[3].y - turned[0].y, turned[2].y - turned[1].y, "the far side is shorter")
-        spot.turn = 0; let above = try XCTUnwrap(WallSign(Banner(), spot: spot)).corners(down); XCTAssertGreaterThan(above[1].x - above[0].x, above[2].x - above[3].x, "looking down, uprights lean apart toward the top")
+    func testWallItemsKeepTheirPlaceTurnWithTheWallAndGoBehindPeople() throws {
+        let face = try XCTUnwrap(Banner().sign()); var spot = WallSpot(x: 0.5, y: 0.5), level = Placement(), down = Placement(); level.horizon = 0.5; down.horizon = -0.2; func corners(_ p: Placement) -> [CGPoint] { WallItem(face: face, kind: .sign, spot: spot, width: 0.25).corners(p) }
+        let flat = corners(level); XCTAssertEqual((flat[0].x + flat[1].x) / 2, 640, accuracy: 1); XCTAssertEqual(flat[0].x, flat[3].x, accuracy: 0.5, "a level camera sees a plain rectangle"); XCTAssertEqual(flat[1].x - flat[0].x, 320, accuracy: 1)
+        spot.turn = 40; let turned = corners(level); XCTAssertGreaterThan(turned[3].y - turned[0].y, turned[2].y - turned[1].y, "the far side is shorter")
+        spot.turn = 0; let above = corners(down); XCTAssertGreaterThan(above[1].x - above[0].x, above[2].x - above[3].x, "looking down, uprights lean apart toward the top")
+        guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("No GPU") }
         let context = CIContext(), wall = CIImage(color: CIColor(red: 0.8, green: 0.8, blue: 0.8)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)), half = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 256, height: 288)).composited(over: CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 512, height: 288)))
-        var hidden = Placement(); hidden.inRoom = false; let picture = FigureComposer().image(webcam: wall, pose: .still(.listening), placement: hidden, light: FigureComposer().light(in: wall, placement: hidden, context: context), people: half, sign: WallSign(Banner(), spot: spot)); var p = [UInt8](repeating: 0, count: 8)
-        for (n, x) in [580, 700].enumerated() { context.render(picture, toBitmap: &p[n * 4], rowBytes: 4, bounds: CGRect(x: x, y: 320, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) }
-        XCTAssertLessThan(Int(p[0]) - Int(p[2]), 12, "someone in front of it covers it"); XCTAssertGreaterThan(Int(p[4]) - Int(p[6]), 60, "elsewhere it shows")
+        var hidden = Placement(), red = Banner(); hidden.inRoom = false; red.icon = false; red.color = "#E00000"; let light = FigureComposer().light(in: wall, placement: hidden, context: context), layer = try XCTUnwrap(WallPainter().layer(WallItem(face: try XCTUnwrap(red.sign()), kind: .sign, spot: spot, width: 0.25), placement: hidden, light: light)); var p = [UInt8](repeating: 0, count: 8)
+        let picture = FigureComposer().image(webcam: wall, pose: .still(.listening), placement: hidden, light: light, people: half, wall: [(layer, true)]); for (n, x) in [505, 775].enumerated() { context.render(picture, toBitmap: &p[n * 4], rowBytes: 4, bounds: CGRect(x: x, y: 360, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)) }
+        XCTAssertLessThan(abs(Int(p[0]) - Int(p[2])), 14, "someone in front of it covers it"); XCTAssertGreaterThan(Int(p[4]) - Int(p[6]), 60, "elsewhere it shows")
         XCTAssertEqual(try JSONDecoder().decode(Banner.Shape.self, from: Data("\"hologram\"".utf8)), .bar, "newer shapes never break an older app")
     }
 }

@@ -88,7 +88,8 @@ enum CoreAudioDevices {
     /// Which side has been talking since the last call. Nil when the two sides cannot be told apart.
     func takeSound() -> (owner: Double, others: Double)? {
         let sound = (owner: router.takeMicrophoneSound(), others: router.takeMeetingSound())
-        return router.running && enabled && installed && theaHearsMeeting ? sound : nil
+        // Told by stream, not by voice. While she cannot hear the other app, everything she hears is the owner.
+        return router.running ? (sound.owner, enabled && installed && theaHearsMeeting ? sound.others : 0) : nil
     }
 
     public func setVirtualDevices(_ on: Bool) {

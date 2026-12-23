@@ -1,0 +1,20 @@
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { Annotation, AnnotationsView } from "@thea/shared";
+import { Type } from "typebox";
+export const ANNOTATION_TOOLS = ["show_annotation", "clear_annotation", "find_icons"] as const;
+export interface AnnotationPort { view(): AnnotationsView; show(input: { html: string; width?: string }): Annotation; clear(): void; icons(query: string): string[]; allowed(): boolean }
+export const annotationTools = (port: AnnotationPort): ExtensionFactory => pi => {
+  const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: {} });
+  const allowed = () => { if (!port.allowed()) throw new Error("Annotations only change when your owner asks, never from background work."); };
+  pi.on("before_agent_start", event => { const { on, showing } = port.view(); return { systemPrompt: event.systemPrompt + "\n\nANNOTATIONS in your owner's camera picture: " + (!on ? "switched off. If asked to show or draw something there, say briefly that Annotations needs switching on in your menu." : showing ? "on. Showing now (icons already drawn in, so write data-icon again when you resend it):\n" + showing.html.replace(/<svg class="icon[\s\S]*?<\/svg>|<svg [^>]*class="icon[\s\S]*?<\/svg>/g, "[icon]").slice(0, 5000) : "on, nothing showing.") }; });
+  pi.registerTool({ name: "show_annotation", label: "Show annotation", description: `Show HTML in your owner's webcam picture. In a meeting everyone sees it, so show only what your owner asked for, never private notes, jobs or memories they did not name. It replaces what is showing: to change something, send the whole thing again.
+Write a body fragment with inline CSS or <style>. No scripts, no links, nothing loaded from the web. The page is width 420 (small), 600 (medium) or 860 (large) px, as tall as its content up to about 560px, on a dark rounded panel with white text at 26px. It is seen small, so use few words, large text and strong shapes. Make it look designed, not like a document.
+Icons: <i data-icon="rocket"></i> for general icons, logo:github-icon for product logos, and other sets such as azure:key-vaults. Use find_icons for exact names whenever a product or service is mentioned. Never fake an icon with letters.
+Use <h1> once for a title. Ready-made classes: .muted, .center, .row (across), .col (down), .grid (set --cols), .card, .node (a card with an icon above its label, for diagrams), <span class="arrow"></span> and class="arrow down" (empty, between nodes; never type an arrow character as well), .group (a labelled dashed box: put its label in data-label), .tag, .big (one huge value), .bar (set --value:60%), .icon.large, .icon.huge, ul.ticks with li.done, and plain tables. Colours: var(--accent), var(--pale), var(--ink), var(--good), var(--warn), var(--bad). Countdown: <span class="big" data-countdown="300"></span>. SVG is welcome for charts and curved connections.
+Architecture diagrams: .row or .col of .node joined by .arrow, inside .group for networks or resource groups.
+Then reply in a few words without reading it out.`,
+    parameters: Type.Object({ html: Type.String({ minLength: 1, maxLength: 40000 }), width: Type.Optional(Type.Union([Type.Literal("small"), Type.Literal("medium"), Type.Literal("large")])) }),
+    async execute(_id, p) { allowed(); port.show(p); return result({ showing: true }); } });
+  pi.registerTool({ name: "clear_annotation", label: "Clear annotation", description: "Take down what is showing in the webcam picture.", parameters: Type.Object({}), async execute() { allowed(); port.clear(); return result({ showing: false }); } });
+  pi.registerTool({ name: "find_icons", label: "Find icons", description: "Search icon names for show_annotation. Ask for several things at once, separated by commas.", parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 300 }) }), async execute(_id, p) { return result(Object.fromEntries(p.query.split(",").map(part => part.trim()).filter(Boolean).slice(0, 12).map(part => [part, port.icons(part).slice(0, 10)]))); } });
+};

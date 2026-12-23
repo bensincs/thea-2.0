@@ -59,8 +59,8 @@ struct BannerCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(isOn: $camera.bannerOn) { VStack(alignment: .leading, spacing: 3) { Text("Banner").font(.system(size: 14, weight: .semibold)); Text("A notice across the top of Thea Camera, so everyone knows she is there.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(.switch)
-            if !camera.previewing, banner.shape == .sign, let sign = WallSign(banner, spot: SignSpot()) {
-                ZStack { LinearGradient(colors: [Color(white: 0.8), Color(white: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing); Image(decorative: sign.face, scale: 1).resizable().scaledToFit().padding(16).shadow(color: .black.opacity(0.4), radius: 5, x: 2, y: 4) }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
+            if !camera.previewing, banner.shape == .sign, let sign = banner.sign() {
+                ZStack { LinearGradient(colors: [Color(white: 0.8), Color(white: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing); Image(decorative: sign, scale: 1).resizable().scaledToFit().padding(16).shadow(color: .black.opacity(0.4), radius: 5, x: 2, y: 4) }.frame(height: 130).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
             } else if !camera.previewing, let art = banner.image() {
                 ZStack(alignment: .top) { LinearGradient(colors: [Color(white: 0.34), Color(white: 0.22)], startPoint: .top, endPoint: .bottom); Image(decorative: art, scale: 1).resizable().scaledToFit() }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 8)).opacity(camera.bannerOn ? 1 : 0.55)
             }
@@ -74,25 +74,11 @@ struct BannerCard: View {
     }
 }
 
-/// The sign's place in this room, with the same controls Thea has.
 struct SignCard: View {
     @ObservedObject var model: AppModel
     @ObservedObject var camera: TheaCamera
     var body: some View {
-        if camera.bannerOn, model.style.banner.shape == .sign {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("The sign's place in the picture").font(.system(size: 14, weight: .semibold))
-                Text(camera.previewing ? "Drag it in the preview to hang it somewhere else." : "Turn on Preview to drag it where you want.").font(.system(size: 12)).foregroundStyle(.secondary)
-                HStack { Button(camera.fitting ? "Looking…" : "Find a clear wall") { camera.hangSign() }.buttonStyle(.borderedProminent).disabled(camera.fitting || !(camera.previewing || camera.watched)); Spacer(); Button("Reset") { camera.signSpot = SignSpot(); model.restyle { $0.banner.size = 1 } }.controlSize(.small) }
-                if let note = camera.signNote { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                EndsRow("Size", Binding(get: { model.style.banner.size }, set: { size in model.restyle { $0.banner.size = size } }), 0.6...1.8, "Small", "Large")
-                EndsRow("Wall angle", Binding(get: { -camera.signSpot.turn }, set: { camera.signSpot.turn = -$0 }), -65...65, "Left wall", "Right wall")
-                EndsRow("Camera angle", $camera.placement.horizon, -0.3...0.55, "Looks down", "Level")
-                LampRows(lamp: $camera.signSpot.lamp)
-                EndsRow("Shadow", $camera.signSpot.shadow, 0...1, "Faint", "Strong")
-                SwitchRow("Let people pass in front of it", $camera.signSpot.behindPeople)
-            }.font(.system(size: 13)).card()
-        }
+        if camera.bannerOn, model.style.banner.shape == .sign { VStack(alignment: .leading, spacing: 12) { Text("The sign's place in the picture").font(.system(size: 14, weight: .semibold)); WallControls(model: model, camera: camera, thing: .sign) }.font(.system(size: 13)).card() }
     }
 }
 /// A slider with a word at each end.

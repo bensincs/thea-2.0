@@ -19,8 +19,9 @@ struct VideoPreview: NSViewRepresentable {
 public struct Popover: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var audio: DeviceAudio
+    @ObservedObject private var camera: TheaCamera
     let openWindow: () -> Void, quit: () -> Void
-    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; audio = model.audio; self.openWindow = openWindow; self.quit = quit }
+    public init(model: AppModel, openWindow: @escaping () -> Void, quit: @escaping () -> Void) { self.model = model; audio = model.audio; camera = model.camera; self.openWindow = openWindow; self.quit = quit }
     private var waiting: Bool { !model.online || (model.cooldown > 0 && !model.inCall) }
     private var inOtherApp: Bool { audio.enabled && audio.usedByApp }
     private var attention: Int { model.needsYou.count + model.approvals.count }
@@ -37,11 +38,11 @@ public struct Popover: View {
             }
             VStack(spacing: 0) {
                 if model.inCall || inOtherApp { row("Meeting mode", "person.2.fill", Binding(get: { model.meeting }, set: { model.setMeeting($0) })) }
-                if model.canDraw { row("Board", "rectangle.and.pencil.and.ellipsis", Binding(get: { model.drawing }, set: { model.setDrawing($0) })) }
+if camera.installed { row("Annotations", "rectangle.and.pencil.and.ellipsis", Binding(get: { model.annotations.on }, set: { model.setAnnotations($0) })) }
                 if inOtherApp { row("Others hear Thea", "speaker.wave.2.fill", $audio.othersHearThea) }
             }.background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.horizontal, 12).padding(.top, 14)
             if model.brain?.state == "working" { link("She is working on something", "Stop") { model.act("/api/brain/stop") } }
-            if model.board != nil { link("Showing something on camera", "Clear", model.clearBoard) }
+            if model.annotations.showing != nil { link("Showing on your camera", "Clear", model.clearAnnotation) }
             if attention > 0 { link("\(attention) thing\(attention == 1 ? " needs" : "s need") you", "Open", openWindow) }
             if let error = audio.error ?? model.actionError { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 10) }
             HStack { Button("Open Thea", action: openWindow); Spacer(); Button("Quit", action: quit) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 13)
@@ -180,9 +181,13 @@ struct CameraCard: View {
                 CameraPicture(camera: camera).clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay { GeometryReader { space in Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                         func spot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x / space.size.width, y: p.y / space.size.height) }
-                        if held == nil { let start = spot(drag.startLocation); held = camera.grab(CGPoint(x: start.x * FigureComposer.size.width, y: start.y * FigureComposer.size.height)); from = CGPoint(x: camera.signSpot.x - start.x, y: camera.signSpot.y - start.y) }
+                        if held == nil { let start = spot(drag.startLocation); held = camera.grab(CGPoint(x: start.x * FigureComposer.size.width, y: start.y * FigureComposer.size.height)); if case .hung(let thing) = held { let at = thing == .sign ? camera.signSpot : camera.annotationSpot; from = CGPoint(x: at.x - start.x, y: at.y - start.y) } }
                         let now = spot(drag.location)
-                        switch held { case .sign: var next = camera.signSpot; next.x = now.x + from.x; next.y = now.y + from.y; camera.signSpot = next.valid; case .thea: var next = camera.placement; next.x = now.x; next.y = now.y; camera.placement = next.valid; case nil: break }
+                        switch held {
+                        case .hung(let thing): var next = thing == .sign ? camera.signSpot : camera.annotationSpot; next.x = now.x + from.x; next.y = now.y + from.y; if thing == .sign { camera.signSpot = next.valid } else { camera.annotationSpot = next.valid }
+                        case .thea: var next = camera.placement; next.x = now.x; next.y = now.y; camera.placement = next.valid
+                        case nil: break
+                        }
                     }.onEnded { _ in held = nil }) } }
                 Text(camera.placement.inRoom ? "This is what others see. Teams shows you a mirror image. Click or drag on the floor to move her." : "This is what others see. Teams shows you a mirror image.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

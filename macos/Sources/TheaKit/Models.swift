@@ -67,7 +67,7 @@ public struct WhatsAppStatus: Decodable { public let enabled: Bool; public let s
 
 public struct Snapshot: Decodable {
     public let style: Style?
-    public let board: Board?
+    public let annotations: AnnotationsView?
     public let voice: VoiceStatus?
     public let turns: [Turn]
     public let brain: Brain?
@@ -78,7 +78,7 @@ public struct Snapshot: Decodable {
 public struct Bootstrap: Decodable { public let csrf: String; public let snapshot: Snapshot; public let cursor: Int }
 
 public enum ServerUpdate: Decodable {
-    case voice(VoiceStatus), turn(Turn), brain(Brain), approval(Approval), job(Job), autonomy(Autonomy), reminder(DueReminder), style(Style), board(Board?), other
+    case voice(VoiceStatus), turn(Turn), brain(Brain), approval(Approval), job(Job), autonomy(Autonomy), reminder(DueReminder), style(Style), annotations(AnnotationsView), other
     private enum Key: String, CodingKey { case type, data }
     public init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: Key.self)
@@ -91,7 +91,7 @@ public enum ServerUpdate: Decodable {
         case "autonomy": self = .autonomy(try box.decode(Autonomy.self, forKey: .data))
         case "reminder": self = .reminder(try box.decode(DueReminder.self, forKey: .data))
         case "style": self = .style(try box.decode(Style.self, forKey: .data))
-        case "board": self = .board(try box.decodeIfPresent(Board.self, forKey: .data))
+        case "annotations": self = .annotations(try box.decode(AnnotationsView.self, forKey: .data))
         default: self = .other
         }
     }

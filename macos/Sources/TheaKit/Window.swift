@@ -54,7 +54,7 @@ public struct MainWindow: View {
         case .appearance: AppearancePage(model: model)
         case .whatsapp: WhatsAppPage(model: model)
         case .sound: DevicesPage(audio: model.audio, model: model)
-        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); SignCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); BoardCard(model: model); PlacementCard(camera: model.camera)
+        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); SignCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); AnnotationsCard(model: model, camera: model.camera); PlacementCard(camera: model.camera)
         case .server: ServerPage(model: model)
         case .mac: MacPage()
         case .updates: UpdatesPage(model: model)
@@ -179,10 +179,10 @@ struct ConversationPage: View {
         ScrollViewReader { scroll in
             VStack(spacing: 8) {
                 ForEach(model.turns) { turn in
-                    let mine = turn.speaker == "user"
+                    let mine = turn.speaker == "user", guest = turn.speaker == "guest"
                     HStack { if mine { Spacer(minLength: 80) }
-                        Text(turn.text.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 13)).lineSpacing(2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 13).padding(.vertical, 9)
-                            .background(mine ? accent.opacity(0.7) : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15)).accessibilityLabel((mine ? "You: " : "Thea: ") + turn.text)
+                        VStack(alignment: .leading, spacing: 3) { if guest { Text("Someone else in the meeting").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary) }; Text(turn.text.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 13)).lineSpacing(2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 13).padding(.vertical, 9)
+                            .background(mine ? accent.opacity(0.7) : .white.opacity(guest ? 0.035 : 0.08), in: RoundedRectangle(cornerRadius: 15)).accessibilityLabel((mine ? "You: " : guest ? "Someone else: " : "Thea: ") + turn.text) }
                         if !mine { Spacer(minLength: 80) } }.id(turn.id)
                 }
             }.onAppear { scroll.scrollTo(model.turns.last?.id, anchor: .bottom) }.onChange(of: model.turns.last?.id) { scroll.scrollTo(model.turns.last?.id, anchor: .bottom) }
