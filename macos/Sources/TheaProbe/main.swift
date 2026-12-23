@@ -47,6 +47,18 @@ import WebRTC
         print("microphone permission here:", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "| virtual devices installed:", audio.installed, "| used by an app now:", audio.usedByApp)
         print("microphones:", audio.microphones.map(\.name), "speakers:", audio.speakers.map(\.name)); return
     }
+    if args.count >= 3, args[1] == "captions" {
+        let context = CIContext(), composer = FigureComposer(), sheet = CGContext(data: nil, width: 1280, height: 1080, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
+        let room = args.count > 3 ? CIImage(contentsOf: URL(fileURLWithPath: args[3]))! : CIImage(color: CIColor(red: 0.62, green: 0.6, blue: 0.57)).cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)), long = "Last night's build passed, with all four hundred and twelve tests green. The staging copy is two days old, so I would refresh that before anyone migrates the billing database."
+        var left = Placement(); left.x = 0.15; left.y = 0.93; var flat = Placement(); flat.inRoom = false; var tall = Placement(); tall.height = 1.1; tall.x = 0.6; tall.y = 0.95
+        for (i, (text, place, spot, banner)) in ([(long, .bubble, Placement(), true), ("Yes, two of them.", .bubble, left, false), (long, .bottom, Placement(), false), ("Sure, I can do that.", .bubble, flat, true), (long, .bubble, tall, true), ("Hello everyone.", .bottom, left, true)] as [(String, Caption.Place, Placement, Bool)]).enumerated() {
+            let light = composer.light(in: room, placement: spot, context: context), strip = banner ? Banner().image() : nil; var picture = composer.image(webcam: room, pose: .still(.talking), placement: spot, light: light)
+            if let caption = Caption(text, place: place, placement: spot, look: .standard, clear: CGFloat(strip?.height ?? 0)) { picture = CIImage(cgImage: caption.image).transformed(by: CGAffineTransform(translationX: caption.corner.x, y: 720 - caption.corner.y - CGFloat(caption.image.height))).composited(over: picture) }
+            if let strip { picture = CIImage(cgImage: strip).transformed(by: CGAffineTransform(translationX: 0, y: 720 - CGFloat(strip.height))).composited(over: picture) }
+            sheet.draw(context.createCGImage(picture, from: CGRect(x: 0, y: 0, width: 1280, height: 720))!, in: CGRect(x: i % 2 * 640, y: (2 - i / 2) * 360, width: 640, height: 360))
+        }
+        try NSBitmapImageRep(cgImage: sheet.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2])); return
+    }
     if args.count >= 3, args[1] == "looks" {
         // Every preset, then head sizes, then the flat fallback; the first must match the original exactly.
         let colors = ["#A082FF", "#4C9BFF", "#2FD3C4", "#4FD36B", "#FFC53D", "#FF7A45", "#FF5C8A", "#E9ECF5", "#23262F"], heads = [0.4, 0.5, 0.635, 0.8, 1.0, 1.2]

@@ -54,7 +54,7 @@ public struct MainWindow: View {
         case .appearance: AppearancePage(model: model)
         case .whatsapp: WhatsAppPage(model: model)
         case .sound: DevicesPage(audio: model.audio, model: model)
-        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); PlacementCard(camera: model.camera)
+        case .camera: CameraCard(camera: model.camera); BannerCard(model: model, camera: model.camera); CaptionsCard(camera: model.camera); PlacementCard(camera: model.camera)
         case .server: ServerPage(model: model)
         case .mac: MacPage()
         case .updates: UpdatesPage(model: model)

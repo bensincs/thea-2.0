@@ -75,12 +75,25 @@ public struct FigureComposer {
     @Published public private(set) var installing = false
     @Published public var selected: String { didSet { defaults.set(selected, forKey: "camera.webcam"); if engine.running { engine.stop(); update() } } }
     /// Where she stands. Changed by dragging her in the preview.
-    @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement") } }
+    @Published public var placement: Placement { didSet { engine.placement = placement.valid; defaults.set(try? JSONEncoder().encode(placement.valid), forKey: "camera.placement"); if words != nil { drawCaption() } } }
     @Published public var previewing = false { didSet { update() } }
     /// Kept on this Mac, so it works at once and never appears on another Mac by surprise.
     @Published public var bannerOn: Bool { didSet { defaults.set(bannerOn, forKey: "camera.banner"); drawBanner() } }
     var banner = Banner() { didSet { if banner != oldValue { drawBanner() } } }
-    private func drawBanner() { engine.banner = bannerOn ? banner.image().map { CIImage(cgImage: $0) } : nil }
+    private func drawBanner() { engine.banner = bannerOn ? banner.image().map { CIImage(cgImage: $0) } : nil; drawCaption() }
+
+    @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
+    @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); sample() } }
+    private var words: String?, fading: Task<Void, Never>?
+    /// What Thea is saying right now. It clears a few seconds after her last word.
+    func say(_ text: String?) {
+        fading?.cancel(); let next = captionsOn ? text : nil; if next != words { words = next; drawCaption() }
+        guard next != nil else { return }
+        fading = Task { [weak self] in try? await Task.sleep(for: .seconds(3.5)); guard let self, !Task.isCancelled else { return }; self.words = nil; self.drawCaption() }
+    }
+    /// Shows where her words will be, when choosing it in the preview and she is not talking.
+    private func sample() { if previewing, captionsOn, !watched { say("My words will appear here while I am talking.") } else { drawCaption() } }
+    private func drawCaption() { engine.caption = words.flatMap { Caption($0, place: captionPlace, placement: placement, look: Figure.look, clear: engine.banner?.extent.height ?? 0) }?.layer }
     /// What Thea is doing, shown by her figure.
     var mood: Mood { get { engine.mood } set { engine.mood = newValue } }
     private let speech: SpeechLevel, defaults: UserDefaults, engine = CameraEngine()
@@ -92,7 +105,7 @@ public struct FigureComposer {
     nonisolated static let extensionID = "dev.bensinclair.thea.camera"
 
     public init(speech: SpeechLevel, defaults: UserDefaults = .standard) {
-        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner")
+        self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner"); captionsOn = defaults.bool(forKey: "camera.captions"); captionPlace = defaults.string(forKey: "camera.captionPlace").flatMap(Caption.Place.init) ?? .bubble
         placement = defaults.data(forKey: "camera.placement").flatMap { try? JSONDecoder().decode(Placement.self, from: $0) } ?? Placement()
         super.init()
         engine.placement = placement.valid; drawBanner()
@@ -167,7 +180,8 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let composer = FigureComposer(), context = CIContext(options: [.cacheIntermediates: false])
     // Everything below is touched only on `queue`, apart from these locked values.
     private let lock = NSLock()
-    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false, _banner: CIImage?
+    private var _level: Float = 0, _mood = Mood.asleep, _placement = Placement(), _seen: (frame: CVPixelBuffer, people: CIImage)?, _looking = false, _preview = false, _running = false, _banner: CIImage?, _caption: CIImage?
+    var caption: CIImage? { get { lock.withLock { _caption } } set { lock.withLock { _caption = newValue } } }
     var banner: CIImage? { get { lock.withLock { _banner } } set { lock.withLock { _banner = newValue } } }
     var level: Float { get { lock.withLock { _level } } set { lock.withLock { _level = newValue } } }
     var mood: Mood { get { lock.withLock { _mood } } set { lock.withLock { _mood = newValue } } }
@@ -219,7 +233,8 @@ final class CameraEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
         let pose = animator.step(mood, level: Double(level), time: CACurrentMediaTime())
         var image = composer.image(webcam: webcam, pose: pose, placement: placement, light: light, people: seen?.people)
-        // Last, so nobody and nothing in the room can cover it.
+        // Last, so nobody and nothing in the room can cover them.
+        if let caption { image = caption.composited(over: image) }
         if let banner { image = banner.transformed(by: CGAffineTransform(translationX: 0, y: FigureComposer.size.height - banner.extent.height)).composited(over: image) }
         if let target, let buffer = render(image) { target.send(buffer) }
         // The preview does not need every frame.

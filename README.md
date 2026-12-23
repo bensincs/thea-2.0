@@ -396,6 +396,10 @@ The **banner** is a notice across the top of Thea Camera, "Thea is active in thi
 unless changed. Its words, colour, shape and size are kept with her look; whether it is
 showing is kept on each Mac and switched on the **Camera** page.
 
+**Captions** put her words in the picture as she says them, beside her or along the
+bottom. Off by default and set on each Mac. Only her own words from a call on that Mac
+are used, never other people's, WhatsApp replies or calls on other devices.
+
 **Her look** lives in `Sources/TheaFigure`: one pose model and a Metal ray tracer
 that draws her in the menu, on the webcam and in the app icon, with a flat
 fallback where there is no GPU. She is shown asleep whenever she cannot hear.

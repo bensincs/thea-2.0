@@ -185,7 +185,11 @@ public struct Notice: Equatable { public let title, body: String }
     }
     /// Follows Thea's voice only during a call.
     private func measureSpeech() {
-        guard inCall else { listening?.cancel(); listening = nil; speech.value = 0; return }
+        guard inCall else {
+            #if os(macOS)
+            if voice.session == nil { camera.say(nil) }
+            #endif
+            listening?.cancel(); listening = nil; speech.value = 0; return }
         guard listening == nil else { return }
         listening = Task { [weak self] in
             while !Task.isCancelled { guard let self else { return }; let level = await self.voice.speechLevel(); if Task.isCancelled { return }; if level != self.speech.value { self.speech.value = level }; try? await Task.sleep(for: .milliseconds(80)) }
@@ -195,9 +199,14 @@ public struct Notice: Equatable { public let title, body: String }
         if let style = snapshot.style { received(style) }
         call = snapshot.voice; turns = snapshot.turns; brain = snapshot.brain; approvals = snapshot.approvals ?? []; jobs = snapshot.jobs ?? []; autonomy = snapshot.autonomy
     }
+    /// Only what she says aloud in this Mac's own call. The same feed carries WhatsApp and calls on other devices.
+    nonisolated static func canCaption(_ turn: Turn, call: String?) -> Bool { call != nil && turn.session == call && turn.speaker == "assistant" }
     func receive(_ update: ServerUpdate) {
         switch update {
         case .turn(let turn):
+            #if os(macOS)
+            if Self.canCaption(turn, call: voice.session) { camera.say(turn.text) }
+            #endif
             if let index = turns.firstIndex(where: { $0.id == turn.id }) { turns[index] = turn } else { turns = (turns + [turn]).suffix(50) }
         case .job(let job):
             let before = jobs.first { $0.id == job.id }

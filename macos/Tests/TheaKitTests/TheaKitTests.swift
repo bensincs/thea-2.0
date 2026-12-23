@@ -86,4 +86,18 @@ final class TheaKitTests: XCTestCase {
         XCTAssertEqual(Banner.ink(on: "#FFB020"), .black); XCTAssertEqual(Banner.ink(on: "#16181F"), .white)
         var long = Banner(); long.text = String(repeating: "word ", count: 24); long.size = 1.8; XCTAssertEqual(long.image()?.width, 1280); XCTAssertLessThan(long.image()!.height, 110)
     }
+    @MainActor func testCaptionsShowOnlyHerOwnWordsFromThisMacsCall() {
+        func turn(_ session: String, _ speaker: String) -> Turn { guard case .turn(let turn) = event("turn", #"{"id":"1","session":"\#(session)","speaker":"\#(speaker)","text":"Private","time":1,"complete":false}"#) else { fatalError() }; return turn }
+        XCTAssertTrue(AppModel.canCaption(turn("call", "assistant"), call: "call"))
+        for (session, speaker, call) in [("call", "user", "call"), ("whatsapp:1@s.whatsapp.net", "assistant", "call"), ("phone", "assistant", "call"), ("text:x", "assistant", nil)] as [(String, String, String?)] { XCTAssertFalse(AppModel.canCaption(turn(session, speaker), call: call), session) }
+        XCTAssertFalse(AppModel(defaults: UserDefaults(suiteName: "caption-test")!).camera.captionsOn, "off until chosen")
+    }
+    func testCaptionsStayInThePictureAndOffHerFace() throws {
+        let long = String(repeating: "Something rather long is being said here. ", count: 12), frame = CGRect(origin: .zero, size: FigureComposer.size)
+        for place in Caption.Place.allCases { for x in stride(from: 0.03, through: 0.97, by: 0.094) { for height in [0.25, 0.5, 1.1] { for text in ["Yes.", long] {
+            var spot = Placement(); spot.x = x; spot.y = 0.93; spot.height = height; let caption = try XCTUnwrap(Caption(text, place: place, placement: spot, look: .standard, clear: 56)), box = CGRect(x: caption.corner.x, y: caption.corner.y, width: CGFloat(caption.image.width), height: CGFloat(caption.image.height)), head = Caption.head(spot.valid, look: .standard)
+            XCTAssertTrue(frame.contains(box), "\(x) \(height)"); XCTAssertGreaterThan(box.minY, 56); XCTAssertLessThan(box.height, 130)
+            if place == .bubble { XCTAssertFalse(box.insetBy(dx: 8, dy: 0).contains(head.center), "covers her face at \(x) \(height)") }
+        } } } }
+    }
 }
