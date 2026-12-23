@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Store } from "@thea/db";
-import { redact } from "@thea/policy";
 import type { Annotation, WhiteboardView } from "@thea/shared";
 import { draw, excalidraw, fontFace, plan, type Sketch } from "./sketch.js";
 
@@ -27,25 +26,8 @@ export class Icons {
     return icon && `<svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 ${icon.width ?? pack!.width ?? 24} ${icon.height ?? pack!.height ?? 24}">${icon.body}</svg>`;
   }
 }
-/** Removes anything that could run, or fetch from elsewhere. The app blocks both again when it draws. */
-export function clean(html: string): string {
-  return html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|iframe|object|embed|noscript|template|title)\b[\s\S]*?(<\/\1\s*>|$)/gi, "").replace(/<\/?(script|iframe|object|embed|link|meta|base|form|input|button|video|audio|source|html|head|body|foreignObject)\b[^>]*>/gi, "").replace(/<!doctype[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/\s(src|href|xlink:href|srcset|poster|action|data)\s*=\s*("(?!data:image\/|#)[^"]*"|'(?!data:image\/|#)[^']*'|(?!["'])[^\s>]+)/gi, "").replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(['"]?)(?!data:image\/|#)[^)]*\)/gi, "none").replace(/javascript:/gi, "");
-}
-export function annotation(input: { html?: unknown; width?: unknown }, icons: Icons, now = Date.now()): Annotation {
-  if (typeof input.html !== "string" || !input.html.trim()) throw new AnnotationError("Give the HTML to show."); if (input.html.length > 40_000) throw new AnnotationError("That is too much for a webcam picture. Keep it under 40,000 characters.");
-  const width = input.width === undefined ? "medium" : input.width; if (width !== "small" && width !== "medium" && width !== "large") throw new AnnotationError("Width is small, medium or large.");
-  const missing = new Set<string>(); let ends: number | undefined;
-  const html = clean(redact(input.html)).replace(/<(i|span|div)\b([^>]*?)\sdata-icon\s*=\s*["']([^"']+)["']([^>]*)>\s*(<\/\1>)?/gi, (_all, _tag, before: string, name: string, after: string) => {
-    const svg = icons.svg(name.trim().toLowerCase()); if (!svg) { missing.add(name); return ""; }
-    const rest = before + after, extra = /class\s*=\s*["']([^"']*)["']/i.exec(rest)?.[1], style = /style\s*=\s*["']([^"']*)["']/i.exec(rest)?.[1]; return svg.replace('class="icon"', `class="icon${extra ? " " + extra.replace(/"/g, "") : ""}"${style ? ` style="${style.replace(/"/g, "'")}"` : ""}`);
-  }).replace(/data-countdown\s*=\s*["']?(\d+)["']?/gi, (_all, seconds: string) => { const at = now + Math.min(86_400, Number(seconds)) * 1000; ends = Math.max(ends ?? 0, at); return `data-ends="${at}"`; });
-  if (missing.size) throw new AnnotationError("There is no icon called " + [...missing].slice(0, 5).map(name => `${name} (try ${icons.find(name.replace(/[:-]/g, " "), 5).join(", ") || "find_icons"})`).join("; ") + ".");
-  if (!html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<(?!svg|img)[^>]*>/gi, "").trim()) throw new AnnotationError("There is nothing visible in that HTML.");
-  return { html, width, ...(ends ? { ends } : {}) };
-}
-type Made = { kind: "html" | "sketch"; input: Record<string, unknown>; at: number };
-/** Thea's one whiteboard. It is always there and keeps what is on it. One switch, like the banner's, shows it in the camera picture. */
+type Made = { kind: "sketch"; input: Record<string, unknown> };
+/** Thea's one whiteboard. It is always there, keeps what is on it, and is only ever drawn on with Excalidraw. One switch, like the banner's, shows it in the camera picture. */
 export class Whiteboard {
   changed: (view: WhiteboardView) => void = () => {};
   private on: boolean; private made?: Made; private content?: Annotation; private drawn?: Sketch;
@@ -54,18 +36,14 @@ export class Whiteboard {
     try { const kept = read("whiteboard"); if (kept) this.make(JSON.parse(String(kept)) as Made); } catch { /* A board an older version could not redraw starts empty. */ }
   }
   private write(key: string, value: string) { this.store.db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, value); }
-  private make(made: Made) {
-    if (made.kind === "html") { this.content = annotation(made.input, this.icons, made.at); this.drawn = undefined; }
-    else { const sketch = plan(made.input, this.icons); this.drawn = sketch; this.content = { html: fontFace() + draw(sketch, this.icons), width: sketch.width > 760 ? "large" : "medium", paper: true }; }
-    this.made = made;
-  }
+  private make(made: Made) { const sketch = plan(made.input, this.icons); this.drawn = sketch; this.content = { html: fontFace() + draw(sketch, this.icons) }; this.made = made; }
   view(): WhiteboardView { return { on: this.on, ...(this.content ? { content: this.content } : {}) }; }
   turn(on: unknown) { if (typeof on !== "boolean") throw new AnnotationError("Expected on or off."); if (on === this.on) return; this.on = on; this.write("whiteboard.camera", on ? "1" : "0"); this.changed(this.view()); }
-  put(kind: Made["kind"], input: unknown): WhiteboardView {
-    this.make({ kind, input: input as Record<string, unknown>, at: Date.now() }); this.write("whiteboard", JSON.stringify(this.made)); const view = this.view(); this.changed(view); return view;
+  put(input: unknown): WhiteboardView {
+    this.make({ kind: "sketch", input: input as Record<string, unknown> }); this.write("whiteboard", JSON.stringify(this.made)); const view = this.view(); this.changed(view); return view;
   }
   clear() { if (!this.content) return; this.content = undefined; this.made = undefined; this.drawn = undefined; this.store.db.prepare("DELETE FROM settings WHERE key='whiteboard'").run(); this.changed(this.view()); }
   /** What is up, in the words it was asked for, so it can be changed. */
-  describe(): string { return !this.made ? "It is empty." : this.made.kind === "sketch" ? "On it now, made with sketch_on_whiteboard: " + JSON.stringify(this.made.input).slice(0, 8000) : "On it now, made with write_on_whiteboard:\n" + String(this.made.input.html).slice(0, 8000); }
-  file(): object { if (!this.drawn) throw new AnnotationError("There is no sketch on the whiteboard to save."); return excalidraw(this.drawn, this.icons); }
+  describe(): string { return this.made ? "On it now, as given to draw_on_whiteboard: " + JSON.stringify(this.made.input).slice(0, 8000) : "It is empty."; }
+  file(): object { if (!this.drawn) throw new AnnotationError("The whiteboard is empty."); return excalidraw(this.drawn, this.icons); }
 }

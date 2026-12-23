@@ -33,7 +33,8 @@ export function plan(input: unknown, icons: Icons): Sketch {
 /** Boxes and arrows placed automatically, or free drawing with given positions. */
 function place(input: unknown, icons: Icons, rankdir: "LR" | "TB"): Sketch {
   const data = record(input, "The sketch"), elements: Element[] = [], boxes = list(data.boxes, 24, "Boxes").map(item => record(item, "A box")), free = list(data.drawing, 120, "Shapes").map(item => record(item, "A shape"));
-  if (!boxes.length && !free.length) throw new AnnotationError("Give boxes to connect, or shapes to draw.");
+  const lists = list(data.lists, 3, "Lists").map(item => record(item, "A list")), table = list(data.table, 10, "Table rows"), bars = list(data.bars, 10, "Bars").map(item => record(item, "A bar"));
+  if (!boxes.length && !free.length && !lists.length && !table.length && !bars.length) throw new AnnotationError("Give lists, a table, bars, boxes to connect, or shapes to draw.");
   const missing: string[] = [], known = (name: unknown) => { if (typeof name !== "string" || !name.trim()) return undefined; const wanted = name.trim().toLowerCase(); if (!icons.svg(wanted)) { missing.push(`${wanted} (try ${icons.find(wanted.replace(/[:-]/g, " "), 4).join(", ") || "find_icons"})`); return undefined; } return wanted; };
   let width = 0, height = 0;
   if (boxes.length) {
@@ -61,7 +62,34 @@ function place(input: unknown, icons: Icons, rankdir: "LR" | "TB"): Sketch {
       if (arrow.label && edge.x !== undefined && edge.y !== undefined) elements.push({ id: arrow.name + ":label", type: "text", x: edge.x - measure(arrow.label, 19) / 2, y: edge.y - lines(arrow.label) * 19 * LINE / 2, width: measure(arrow.label, 19), height: lines(arrow.label) * 19 * LINE, stroke: arrow.color[0], text: arrow.label, size: 19, align: "center", fill: "#ffffff" });
     }
   }
-  const below = height ? height + 10 : 0;
+  let below = height ? height + 10 : 0;
+  const write = (id: string, text: string, x: number, y: number, size: number, color = INK.black![0], align: "left" | "center" = "left") => { const width = measure(text, size), height = lines(text) * size * LINE; elements.push({ id, type: "text", x: align === "center" ? x - width / 2 : x, y, width, height, stroke: color, text, size, align }); return { width, height }; };
+  if (lists.length) {
+    const size = lists.length > 1 ? 24 : 30, chars = [0, 34, 24, 19][lists.length]!; let left = 0, deepest = below;
+    lists.forEach((column, c) => {
+      const items = list(column.items, 12, "List items").map(item => typeof item === "string" ? { text: item, done: undefined } : record(item, "A list item")), ticks = items.some(item => typeof item.done === "boolean"), numbered = column.numbered === true && !ticks, color = ink(column.color), id = "list" + c; let y = below, widest = 0; if (!items.length) throw new AnnotationError("A list needs items.");
+      const heading = wrap(words(column.title, 60), Math.floor(chars * 0.85)); if (heading) { const made = write(id + ":title", heading, left, y, size + 4, column.color === undefined ? INK.blue![0] : color[0]); widest = made.width; y += made.height + 12; }
+      items.forEach((item, i) => {
+        const text = wrap(words(item.text, 140), chars), row = `${id}:${i}`, done = item.done === true; if (!text) throw new AnnotationError("A list item needs text.");
+        if (numbered) write(row + ":mark", i + 1 + ".", left, y, size, color[0]);
+        else if (ticks) { const box = size * 0.82, top = y + size * 0.16; elements.push({ id: row + ":mark", type: "rectangle", x: left, y: top, width: box, height: box, stroke: INK.black![0], round: true }); if (done) elements.push({ id: row + ":tick", type: "line", x: left + box * 0.18, y: top + box * 0.5, width: box, height: box, stroke: INK.green![0], thick: 4, points: [[0, 0], [box * 0.28, box * 0.32], [box * 0.95, -box * 0.72]] }); }
+        else elements.push({ id: row + ":mark", type: "ellipse", x: left + size * 0.2, y: y + size * 0.42, width: size * 0.34, height: size * 0.34, stroke: color[0], fill: color[0] });
+        const made = write(row, text, left + size * 1.4, y, size, done ? "#868e96" : INK.black![0]); widest = Math.max(widest, size * 1.4 + made.width); y += made.height + size * 0.5;
+      }); left += widest + 56; deepest = Math.max(deepest, y);
+    }); below = deepest + 14;
+  }
+  if (table.length) {
+    const rows = table.map(row => list(row, 5, "Table columns").map(cell => wrap(words(typeof cell === "number" ? String(cell) : cell, 60), 20))), columns = Math.max(...rows.map(row => row.length)), size = 25; if (!columns) throw new AnnotationError("A table is a list of rows, each a list of cells.");
+    const wide = Array.from({ length: columns }, (_, c) => Math.max(70, ...rows.map(row => measure(row[c] ?? "", size))) + 32), tall = rows.map(row => Math.max(1, ...row.map(lines)) * size * LINE + 20), all = wide.reduce((a, b) => a + b, 0), high = tall.reduce((a, b) => a + b, 0), rule = (id: string, x: number, y: number, to: [number, number], thick: number) => elements.push({ id, type: "line", x, y, width: to[0], height: to[1], stroke: INK.black![0], thick, points: [[0, 0], to] });
+    elements.push({ id: "table", type: "rectangle", x: 0, y: below, width: all, height: high, stroke: INK.black![0], round: true }); let y = below;
+    rows.forEach((row, r) => { let x = 0; if (r) rule("table:row" + r, 0, y, [all, 0], r === 1 ? 3 : 1); row.forEach((cell, c) => { if (cell) write(`table:${r}:${c}`, cell, x + 16, y + 10, size, r ? INK.black![0] : INK.blue![0]); x += wide[c]!; }); y += tall[r]!; });
+    let x = 0; for (let c = 0; c < columns - 1; c++) { x += wide[c]!; rule("table:column" + c, x, below, [0, high], 1); } below += high + 24;
+  }
+  if (bars.length) {
+    const made = bars.map(bar => { const value = number(bar.value, 0, 1e12); if (value === undefined || value !== bar.value) throw new AnnotationError("Each bar needs a value of 0 or more."); return { value, label: wrap(words(bar.label, 40), 12), shown: words(bar.shown, 16) || value.toLocaleString("en"), color: ink(bar.color ?? "blue") }; }), most = Math.max(...made.map(bar => bar.value)) || 1, step = Math.max(110, ...made.map(bar => Math.max(measure(bar.label, 22), measure(bar.shown, 24)) + 24)), high = 270, floor = below + 34 + high;
+    made.forEach((bar, i) => { const middle = step * (i + 0.5), h = Math.max(3, bar.value / most * high), w = Math.min(96, step - 34); elements.push({ id: "bar" + i, type: "rectangle", x: middle - w / 2, y: floor - h, width: w, height: h, stroke: bar.color[0], fill: bar.color[1] }); write(`bar${i}:value`, bar.shown, middle, floor - h - 34, 24, bar.color[0], "center"); if (bar.label) write(`bar${i}:label`, bar.label, middle, floor + 10, 22, INK.black![0], "center"); });
+    elements.push({ id: "bars:floor", type: "line", x: -8, y: floor, width: step * made.length + 16, height: 0, stroke: INK.black![0], thick: 3, points: [[0, 0], [step * made.length + 16, 0]] }); below = floor + 10 + Math.max(1, ...made.map(bar => lines(bar.label))) * 22 * LINE + 20;
+  }
   free.forEach((shape, index) => {
     const type = shape.type, x = number(shape.x, 0, 2000) ?? 0, y = (number(shape.y, 0, 2000) ?? 0) + below, color = ink(shape.color), base = { id: "shape" + index, x, y, stroke: color[0], ...(shape.fill === true ? { fill: color[1] } : {}), dashed: shape.dashed === true };
     if (type === "text") { const text = words(shape.text, 200), size = number(shape.size, 14, 90) ?? 28; if (text) elements.push({ ...base, fill: undefined, type: "text", width: measure(text, size), height: lines(text) * size * LINE, text, size, align: "left" }); }
@@ -80,6 +108,8 @@ function place(input: unknown, icons: Icons, rankdir: "LR" | "TB"): Sketch {
   const edges = elements.map(e => { const xs = e.points?.map(p => p[0]) ?? [0, e.width], ys = e.points?.map(p => p[1]) ?? [0, e.height]; return [e.x + Math.min(...xs), e.y + Math.min(...ys), e.x + Math.max(...xs), e.y + Math.max(...ys)] as const; }), left = Math.min(...edges.map(e => e[0])), top = Math.min(...edges.map(e => e[1])); width = Math.max(...edges.map(e => e[2])) - left; height = Math.max(...edges.map(e => e[3])) - top;
   const inset = 16; for (const element of elements) { element.x += inset - left; element.y += inset - top + (title ? 58 : 0); }
   width = Math.max(width, title ? measure(title, 38) : 0) + inset * 2; height += inset * 2 + (title ? 58 : 0);
+  // Writing starts at the top left of a board, at a normal size, however little there is.
+  if (lists.length || table.length || bars.length) { width = Math.max(width, 680); height = Math.max(height, 392); }
   if (title) elements.unshift({ id: "title", type: "text", x: inset, y: inset - 4, width: measure(title, 38), height: 38 * LINE, stroke: INK.black![0], text: title, size: 38, align: "left" });
   return { elements: elements.filter(e => e.behind).concat(elements.filter(e => !e.behind)), width, height };
 }

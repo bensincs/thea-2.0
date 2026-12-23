@@ -136,22 +136,14 @@ public struct FigureComposer {
     private func drawAnnotation() {
         drawing?.cancel(); guard let wanted = annotation else { picture_ = nil; placeAnnotation(); return }
         drawing = Task { [weak self] in
-            repeat {
-                guard let self, !Task.isCancelled else { return }
-                let made = await self.page.draw(wanted, look: Figure.look, on: self.annotationPlace == .wall ? .wall : wanted.paper == true ? .glass : .panel); guard !Task.isCancelled else { return }
-                if let made { self.picture_ = made; self.placeAnnotation() }
-                // A countdown is redrawn each second until it runs out.
-                guard let ends = wanted.ends, ends / 1000 + 1 > Date().timeIntervalSince1970 else { return }
-                try? await Task.sleep(for: .seconds(1 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1) + 0.02))
-            } while !Task.isCancelled
+            guard let self, !Task.isCancelled, let made = await self.page.draw(wanted, on: self.annotationPlace == .wall ? .board : .glass), !Task.isCancelled else { return }
+            self.picture_ = made; self.placeAnnotation()
         }
     }
     private func placeAnnotation() {
         guard let page = picture_ else { engine.panel = nil; engine.items[.annotation] = nil; return }
-        let paper = annotation?.paper == true
-        if annotationPlace == .wall { engine.panel = nil; engine.items[.annotation] = WallItem(face: page, kind: paper ? .whiteboard : .screen, spot: annotationSpot.valid, width: (paper ? 0.36 : 0.32) * annotationSize) }
-        else if paper { engine.items[.annotation] = nil; engine.panel = AnnotationPage.glass(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0) }
-        else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.panel(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0, foot: captionsOn && captionPlace == .bottom ? 140 : 0) }
+        if annotationPlace == .wall { engine.panel = nil; engine.items[.annotation] = WallItem(face: page, kind: .whiteboard, spot: annotationSpot.valid, width: 0.36 * annotationSize) }
+        else { engine.items[.annotation] = nil; engine.panel = AnnotationPage.glass(page, placement: placement, look: Figure.look, size: annotationSize, clear: engine.banner?.extent.height ?? 0) }
     }
     @Published public var captionsOn: Bool { didSet { defaults.set(captionsOn, forKey: "camera.captions"); captionsOn ? sample() : say(nil) } }
     @Published public var captionPlace: Caption.Place { didSet { defaults.set(captionPlace.rawValue, forKey: "camera.captionPlace"); sample() } }

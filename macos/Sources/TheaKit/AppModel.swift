@@ -74,7 +74,7 @@ public struct Notice: Equatable { public let title, body: String }
     private func showWhiteboard() {
         #if os(macOS)
         // Empty is still a whiteboard, so it can be hung on the wall before anything is on it.
-        camera.annotation = whiteboard.on ? whiteboard.content ?? Annotation(html: "", width: "large", paper: true) : nil
+        camera.annotation = whiteboard.on ? whiteboard.content ?? Annotation(html: "") : nil
         #endif
     }
     private var following: AnyCancellable?, watching: AnyCancellable?

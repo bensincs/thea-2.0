@@ -404,8 +404,8 @@ The banner can also be a **sign on the wall**: a printed notice hung behind ever
 `WallRenderer` ray-traces it as a solid object through the same lens as Thea, with
 thickness, screws, the room's own light, a soft shadow and the webcam's softness and
 grain. It has her controls (size, camera angle, light, shadow, people passing in front)
-plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE PICTURE
-[HTML]` tries signs and screens on a still.
+plus the wall's angle, and **Find a clear wall** hangs it. `TheaProbe walls FILE PICTURE`
+tries signs on a still, and `TheaProbe sketches FILE PICTURE DRAWING...` the whiteboard.
 
 **Thea's whiteboard** is always there. Ask her to draw or write on it at any time, in any
 channel; it is kept, and the Mac app's **Whiteboard** page shows it. Putting it in the
@@ -414,16 +414,16 @@ and it stays on until it is switched off there or Thea is asked to take it down.
 is on, everyone in a call sees whatever is on it. It goes over the picture or on the wall,
 with Thea's controls.
 
-- **Sketches** (`sketch_on_whiteboard`) are Excalidraw: its drawing engine, font and file format, with
-  boxes and arrows laid out automatically. Over the camera the whole picture is the canvas,
-  by default over the body but behind the head; on the wall it is a whiteboard. **Save
+- Everything on it is Excalidraw (`draw_on_whiteboard`): its drawing engine, font and file
+  format, always on white. Lists with tick boxes, tables, bar charts, and boxes and arrows
+  are laid out automatically. Over the camera the whole picture is the canvas, by default
+  over the body but behind the head; on the wall it is a real-looking whiteboard. **Save
   for Excalidraw…** writes a file it can open and edit (`GET /api/whiteboard/sketch`).
-- **Everything else** (`write_on_whiteboard`) is HTML on a panel, or on a screen on the wall.
 - Icons: general ones (Lucide), logos (`logo:`), and any folder of SVG files placed in
   `.local/icons/NAME/` as `NAME:`. Microsoft's Azure set works well there; its terms allow
   use in diagrams, so it is not bundled.
-- The server removes scripts and everything that would load; the app turns both off again
-  and draws nothing unless that block is in force.
+- The app draws it with scripts and loading turned off, and draws nothing unless that block
+  is in force.
 
 **Who said what** in a meeting comes from the two audio streams, not from voices: sound
 from the meeting is anonymous, and anything heard while the meeting is silent was the

@@ -93,7 +93,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(release.state==="live"&&release.goal!=="Operator bootstrap")approvals.request("Verify deployed self-update "+release.id+" at commit "+release.commit+". Read get_self_updates, confirm the live outcome and record the verification with approve_request.");
     }
   })):undefined;
-  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:(kind,input)=>whiteboard.put(kind,input),turn:on=>whiteboard.turn(on),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true});
+  const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:input=>whiteboard.put(input),turn:on=>whiteboard.turn(on),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true});
   schedules.mayChange=()=>brain?.conversing?.()??true;
   identity.mayLearn=()=>brain?.conversing?.()??true;
   jobs.start();
