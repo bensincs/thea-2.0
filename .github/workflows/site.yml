@@ -1,0 +1,55 @@
+# Builds the website from site/ and docs/, and checks every link. It is put on GitHub Pages only once this
+# repository is public. Then, once: Settings, Pages, Source: GitHub Actions.
+name: Site
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/**', 'deploy/install.sh', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'docs/**', 'deploy/install.sh', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LIVE: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - if: env.LIVE == 'true'
+        id: pages
+        uses: actions/configure-pages@v5
+      - working-directory: site
+        run: npm ci && npm run build && node check.mjs
+        env:
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin || 'https://example.com' }}
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}
+      - if: env.LIVE == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+  publish:
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.done.outputs.page_url }}
+    steps:
+      - id: done
+        uses: actions/deploy-pages@v4

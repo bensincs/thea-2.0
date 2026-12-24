@@ -1,0 +1,12 @@
+---
+import { to } from '../site';
+const { name, label, width, height, eager = false } = Astro.props as { name: string; label: string; width: number; height: number; eager?: boolean };
+---
+<video data-clip muted loop playsinline width={width} height={height} poster={to(`media/${name}.jpg`)} preload={eager ? 'auto' : 'none'} aria-label={label} src={to(`media/${name}.mp4`)}></video>
+<script>
+  // Plays only while on screen, and never for people who prefer less motion.
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const watch = new IntersectionObserver(items => { for (const { target, isIntersecting } of items) { const clip = target as HTMLVideoElement; if (isIntersecting && !calm.matches) void clip.play().catch(() => {}); else clip.pause(); } }, { threshold: 0.25 });
+  document.querySelectorAll('[data-clip]').forEach(clip => watch.observe(clip));
+</script>
+<style>video { display: block; width: 100%; height: auto; }</style>

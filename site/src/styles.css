@@ -1,0 +1,29 @@
+:root {
+  color-scheme: dark;
+  --ground: #0d0918; --sunk: #08050f; --panel: #161024; --raised: #251b3b;
+  --line: #2e2446; --text: #f1edfa; --soft: #b3a9c9;
+  --violet: #b39bff; --violet-deep: #6a4bd0;
+  --wide: 1160px; --gap: clamp(20px, 5vw, 48px);
+  font-family: 'Figtree Variable', system-ui, sans-serif; font-size: 17px; line-height: 1.6;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--text); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; line-height: 1.12; letter-spacing: -0.02em; text-wrap: balance; font-weight: 700; }
+p { margin: 0; text-wrap: pretty; }
+a { color: var(--violet); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--text); }
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; border-radius: 6px; }
+img { max-width: 100%; height: auto; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 16px; top: 16px; z-index: 9; background: var(--ground); padding: 8px 14px; }
+
+.top, footer { max-width: calc(var(--wide) + 2 * var(--gap)); margin: 0 auto; padding: 20px var(--gap); display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.mark { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+.top nav { display: flex; gap: clamp(16px, 4vw, 30px); }
+.top nav a { color: var(--soft); text-decoration: none; font-weight: 500; padding: 6px 0; }
+.top nav a:hover, .top nav a[aria-current] { color: var(--text); }
+footer { margin-top: 96px; padding-block: 32px 48px; border-top: 1px solid var(--line); flex-wrap: wrap; color: var(--soft); font-size: 0.93rem; }
+.wrap { max-width: calc(var(--wide) + 2 * var(--gap)); margin: 0 auto; padding-inline: var(--gap); }
+.button { display: inline-block; padding: 13px 24px; border-radius: 12px; background: var(--violet-deep); color: #fff; font-weight: 600; text-decoration: none; }
+.button:hover { background: #7b5ce0; color: #fff; }

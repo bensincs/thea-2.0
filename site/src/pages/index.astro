@@ -1,0 +1,105 @@
+---
+import Page from '../layouts/Page.astro';
+import Clip from '../components/Clip.astro';
+import Command from '../components/Command.astro';
+import { command, to } from '../site';
+const more = [
+  ['Remembers', 'Your name, what you like, who matters to you. It is all on one page, and you can delete any of it.'],
+  ['Reminds', '“Every weekday at eight, tell me what sold yesterday.” She says it aloud, or sends it on WhatsApp.'],
+  ['Texts', 'Message her on WhatsApp when you are out. Same Thea, same memory.'],
+  ['Sees', 'Share your camera or screen during a call and ask about what is on it. Pictures are never stored.'],
+];
+---
+<Page title="Thea, an assistant you talk to" about="Thea is an open source voice assistant for Mac and iPhone. She runs on your own server, does real work on a real computer, and joins your meetings.">
+  <section class="hero wrap">
+    <div class="words">
+      <h1><span>Say it out loud.</span> <span>Thea gets it done.</span></h1>
+      <p class="lead">She is a voice assistant for your Mac and iPhone, with a real computer behind her. She writes files, runs commands, looks things up and finishes jobs while you do something else.</p>
+      <Command code={command} />
+      <p class="under">For a Linux machine that stays on. It checks everything before it changes anything. <a href={to('install/')}>What you need</a></p>
+    </div>
+    <div class="her"><Clip name="thea" label="Thea, a small glass head floating above a round glass body, looking around" width={720} height={800} eager /></div>
+  </section>
+
+  <section class="wrap show">
+    <div class="film"><Clip name="jobs" label="The Today page. A job asks whether to include refunds, and the answer is typed in." width={1280} height={720} /></div>
+    <div class="say">
+      <h2>Hand her the long jobs</h2>
+      <p>Anything slow goes to a background worker. If it gets stuck, it asks her first. She only comes to you when the decision is yours.</p>
+      <p>When it finishes, she checks the result, then tells you at the next pause.</p>
+    </div>
+  </section>
+
+  <section class="wrap show other">
+    <div class="film"><Clip name="whiteboard" label="Thea's whiteboard, with a hand-drawn diagram of how an order moves through a shop" width={1280} height={720} /></div>
+    <div class="say">
+      <h2>Ask her to draw it</h2>
+      <p>Diagrams, lists, tables and charts, on a whiteboard of her own. Ask for a change and only that part changes.</p>
+      <p>Save any of it as an Excalidraw file and carry on by hand.</p>
+    </div>
+  </section>
+
+  <section class="wrap show">
+    <div class="film"><img src={to('media/camera.jpg')} width="1280" height="781" loading="lazy" alt="The Camera page: Thea standing in a room, with switches for a banner, the whiteboard and captions" /></div>
+    <div class="say">
+      <h2>Bring her to the meeting</h2>
+      <p>She joins Teams or Zoom with her own microphone and speaker, and stands in the room on your webcam.</p>
+      <p>She stays quiet until someone says her name. Anyone can ask her a question. Only you can tell her to do something.</p>
+    </div>
+  </section>
+
+  <section class="wrap phone">
+    <div class="handset"><Clip name="phone" label="The iPhone app during a call, with mute, camera and end buttons" width={516} height={1082} /></div>
+    <div>
+      <h2>Then take the call with you</h2>
+      <p>Start on your Mac and continue on your iPhone. Lock it, put it in your pocket and keep talking.</p>
+      <dl>{more.map(([name, about]) => <div><dt>{name}</dt><dd>{about}</dd></div>)}</dl>
+    </div>
+  </section>
+
+  <section class="wrap trust">
+    <h2>Before you trust her</h2>
+    <div>
+      <p><strong>She can do anything your account can.</strong> That is what makes her useful. It is also the risk, and she is not in a sandbox.</p>
+      <p><strong>There is no password.</strong> She lives on your private Tailscale network, never the open internet. Anyone on that network can use her.</p>
+      <p><strong>Your data stays on your server, except what the models need.</strong> Your voice goes to your own Azure account, and what she reads while working goes to GitHub Copilot.</p>
+      <p><strong>Thea is free. Those two services are not.</strong> Azure charges for calls, and GitHub for Copilot.</p>
+    </div>
+  </section>
+
+  <section class="wrap end">
+    <div class="face"><Clip name="colours" label="Thea changing colour" width={560} height={560} /></div>
+    <h2>Set her up this afternoon</h2>
+    <p>One command does most of it, and tells you how to fix anything that is missing.</p>
+    <a class="button" href={to('install/')}>Install Thea</a>
+  </section>
+</Page>
+<style>
+  .hero { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); align-items: center; gap: 24px 40px; padding-block: 16px 72px; }
+  h1 { font-size: clamp(2.6rem, 6.2vw, 4.5rem); letter-spacing: -0.035em; line-height: 1.02; }
+  h1 span { display: inline-block; }
+  .lead { margin: 24px 0 32px; max-width: 34em; font-size: clamp(1.08rem, 1.6vw, 1.22rem); color: var(--soft); }
+  .under { margin-top: 14px; font-size: 0.93rem; color: var(--soft); }
+  /* Her film has its own violet light, so its edges melt into the page. */
+  .her :global(video) { mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); -webkit-mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); }
+  .show { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: center; gap: 28px clamp(28px, 5vw, 64px); padding-block: 44px; }
+  .film { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); } .film img { display: block; width: 100%; }
+  .other { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); } .other .film { order: 2; }
+  h2 { font-size: clamp(1.7rem, 3.2vw, 2.35rem); }
+  .say p { margin-top: 14px; color: var(--soft); }
+  .phone { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: center; gap: 36px clamp(36px, 8vw, 110px); padding-block: 72px; }
+  .handset :global(video) { border-radius: 14.5% / 7%; }
+  .phone h2 + p { margin-top: 14px; max-width: 32em; color: var(--soft); }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 26px 36px; margin: 38px 0 0; padding-top: 34px; border-top: 1px solid var(--line); }
+  dt { font-weight: 650; } dd { margin: 4px 0 0; color: var(--soft); font-size: 0.97rem; }
+  .trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 28px 64px; padding-block: 56px; }
+  .trust div { display: grid; gap: 20px; } .trust p { color: var(--soft); max-width: 40em; } .trust strong { color: var(--text); font-weight: 650; }
+  .end { padding-block: 40px 24px; text-align: center; } .face { width: 230px; margin: 0 auto; }
+  .face :global(video) { mask-image: radial-gradient(closest-side, #000 55%, transparent 98%); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%); }
+  .end p { margin: 12px 0 26px; color: var(--soft); }
+  @media (max-width: 860px) {
+    .hero, .show, .trust { grid-template-columns: minmax(0, 1fr); } .other .film { order: 0; }
+    .hero { padding-bottom: 40px; } .her { order: -1; width: min(62vw, 270px); margin: 0 auto -8px; }
+    .phone { grid-template-columns: minmax(0, 1fr); } .handset { width: 230px; margin: 0 auto; } .show { padding-block: 30px; }
+  }
+</style>

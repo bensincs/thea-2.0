@@ -1,0 +1,81 @@
+---
+import Page from '../layouts/Page.astro';
+import Command from '../components/Command.astro';
+import { command, installer, ready, repository, to } from '../site';
+const downloads = `${repository}/releases/latest`;
+const needs = [
+  ['A Linux machine that stays on', 'A small cloud machine or a spare PC. Intel, AMD or ARM, with 2 GB free. Tested on Ubuntu 24.04.'],
+  ['An Azure subscription', 'With access to a GPT Live voice model. The installer finds yours, or offers to create one.'],
+  ['GitHub Copilot', 'This is what she thinks with.'],
+  ['Tailscale', 'A private network between her and your devices. The apps have it built in.'],
+  ['A Mac or iPhone', 'macOS 14 or iOS 17, or later.'],
+];
+---
+<Page title="Install Thea" about="Install Thea's server with one command, then connect the Mac and iPhone apps.">
+  <article class="wrap">
+    <h1>Install Thea</h1>
+    <p class="lead">Her server goes on a Linux machine. The apps on your Mac and iPhone connect to it.</p>
+
+    <section>
+      <h2>What you need</h2>
+      <dl>{needs.map(([name, about]) => <div><dt>{name}</dt><dd>{about}</dd></div>)}</dl>
+    </section>
+
+    <ol>
+      <li>
+        <h2>Sign in to Azure</h2>
+        <p>On the server, install the <a href="https://aka.ms/install-azure-cli">Azure CLI</a>, then sign in. The installer stops if you skip this.</p>
+        <Command code="az login" />
+      </li>
+      <li>
+        <h2>Install her server</h2>
+        <p>Run this as yourself, not as root: she works with your account’s files and logins.</p>
+        <Command code={command} />
+        <p>It checks the machine first and changes nothing if something is missing. Then it sets up her voice, signs you in to GitHub Copilot and starts her. You can <a href={installer}>read the script</a> before you run it.</p>
+      </li>
+      <li>
+        <h2>Put her on your network</h2>
+        <p>The installer shows a Tailscale link. Open it and sign in. Then, in Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>.</p>
+      </li>
+      <li>
+        <h2>Get the apps</h2>
+        <div class="apps">
+          <div>
+            <h3>Mac</h3>
+            {ready.mac ? <><p>Open it, sign in to the same Tailscale network, and press Talk.</p><a class="button" href={`${downloads}/download/Thea.dmg`}>Download for Mac</a></> : <><p class="soon">Not ready to download yet</p><p>With Xcode, you can <a href={to('docs/apps/#building')}>build it yourself</a>.</p></>}
+          </div>
+          <div>
+            <h3>iPhone and iPad</h3>
+            {ready.phone ? <p>Join through TestFlight, then sign in to the same Tailscale network.</p> : <><p class="soon">Not ready to download yet</p><p>With Xcode and an Apple Developer account, you can <a href={to('docs/apps/#building')}>build it yourself</a>.</p></>}
+          </div>
+        </div>
+      </li>
+      <li>
+        <h2>Say hello</h2>
+        <p>Press Talk. She will ask what to call you. If something is not right, this says what, and how to fix it:</p>
+        <Command code="thea doctor" />
+      </li>
+    </ol>
+
+    <section class="next">
+      <h2>Later</h2>
+      <p><code>thea update</code> gets the newest version, and puts the old one back if it does not start. <code>thea uninstall</code> removes her but keeps what she knows. Everything else is in <a href={to('docs/setup/')}>Set her up</a>.</p>
+      <p>To run long jobs in the background, she also needs <a href={to('docs/setup/#workers')}>Rex</a>. Without it, jobs wait.</p>
+    </section>
+  </article>
+</Page>
+<style>
+  article { max-width: calc(800px + 2 * var(--gap)); padding-top: 28px; }
+  h1 { font-size: clamp(2.3rem, 5vw, 3.3rem); letter-spacing: -0.03em; } .lead { margin-top: 14px; font-size: 1.15rem; color: var(--soft); }
+  h2 { font-size: 1.4rem; } h3 { font-size: 1.08rem; }
+  section { margin-top: 48px; } dl { margin: 16px 0 0; border-top: 1px solid var(--line); }
+  dl div { display: grid; grid-template-columns: 15em 1fr; gap: 4px 24px; padding: 13px 0; border-bottom: 1px solid var(--line); } dt { font-weight: 600; } dd { margin: 0; color: var(--soft); }
+  ol { list-style: none; margin: 60px 0 0; padding: 0; counter-reset: step; }
+  li { position: relative; padding: 0 0 48px 60px; counter-increment: step; }
+  li::before { content: counter(step); position: absolute; left: 0; top: -3px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); font-weight: 700; }
+  li::after { content: ''; position: absolute; left: 17.5px; top: 44px; bottom: 14px; width: 1px; background: var(--line); } li:last-child::after { display: none; }
+  li p { margin: 10px 0 16px; color: var(--soft); } li p strong { color: var(--text); font-weight: 600; } li p:last-child { margin-bottom: 0; } li :global(.command) + p { margin-top: 16px; }
+  .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px; margin-top: 18px; } .apps p { margin: 6px 0; } .apps .soon { color: var(--text); } .apps .button { margin-top: 10px; }
+  .next { margin-top: 0; padding-top: 36px; border-top: 1px solid var(--line); } .next p { margin-top: 12px; color: var(--soft); } .next code { color: var(--text); font-size: 0.92em; }
+  @media (max-width: 620px) { dl div { grid-template-columns: 1fr; } li { padding-left: 0; } li::before { position: static; margin-bottom: 12px; } li::after { display: none; } }
+</style>

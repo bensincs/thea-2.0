@@ -1,0 +1,12 @@
+---
+import Page from '../layouts/Page.astro';
+import { to } from '../site';
+---
+<Page title="Page not found · Thea" about="That page is not here.">
+  <div class="wrap" style="padding-block: 80px; text-align: center">
+    <img src={to('media/thea.png')} width="150" height="169" alt="" />
+    <h1 style="font-size: 2.4rem">That page is not here</h1>
+    <p style="margin: 14px 0 26px; color: var(--soft)">It may have moved.</p>
+    <a class="button" href={to('')}>Go to the start</a>
+  </div>
+</Page>

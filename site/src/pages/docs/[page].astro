@@ -1,0 +1,37 @@
+---
+import { getCollection, render } from 'astro:content';
+import Page from '../../layouts/Page.astro';
+import { docs, repository, to } from '../../site';
+export const getStaticPaths = async () => (await getCollection('docs')).map(entry => ({ params: { page: entry.id }, props: { entry } }));
+const { entry } = Astro.props, { Content, headings } = await render(entry), names = Object.entries(docs), at = names.findIndex(([id]) => id === entry.id), next = names[at + 1];
+const parts = headings.filter(heading => heading.depth === 2);
+---
+<Page title={`${entry.data.title} · Thea`} about={docs[entry.id]!.about}>
+  <div class="wrap frame">
+    <nav aria-label="Docs">
+      {names.map(([id, { name }]) => <><a href={to(`docs/${id}/`)} aria-current={id === entry.id ? 'page' : undefined}>{name}</a>{id === entry.id && parts.length > 1 && <ul>{parts.map(part => <li><a href={`#${part.slug}`}>{part.text}</a></li>)}</ul>}</>)}
+    </nav>
+    <article>
+      <h1>{entry.data.title}</h1>
+      <Content />
+      <p class="after">{next && <a href={to(`docs/${next[0]}/`)}>Next: {next[1].name}</a>}<a href={`${repository}/edit/main/docs/${entry.id}.md`}>Improve this page</a></p>
+    </article>
+  </div>
+</Page>
+<style is:global>
+  .frame { display: grid; grid-template-columns: 215px minmax(0, 1fr); gap: 0 64px; padding-top: 28px; align-items: start; }
+  .frame > nav { position: sticky; top: 24px; display: grid; gap: 2px; max-height: calc(100vh - 48px); overflow-y: auto; scrollbar-width: thin; font-size: 0.95rem; }
+  .frame > nav a { display: block; padding: 5px 0; color: var(--soft); text-decoration: none; } .frame > nav a:hover { color: var(--text); } .frame > nav > a[aria-current] { color: var(--violet); font-weight: 650; }
+  .frame > nav ul { list-style: none; margin: 2px 0 10px; padding: 0 0 0 14px; border-left: 1px solid var(--line); font-size: 0.89rem; } .frame > nav li a { padding: 3px 0; }
+  .frame article { max-width: 46rem; min-width: 0; } .frame h1 { font-size: clamp(2.1rem, 4.4vw, 2.9rem); letter-spacing: -0.03em; margin-bottom: 22px; }
+  .frame h2 { font-size: 1.5rem; margin: 52px 0 12px; } .frame h3 { font-size: 1.14rem; margin: 34px 0 8px; }
+  .frame article p, .frame article li { color: #d3cbe2; } .frame article p { margin: 14px 0; } .frame article strong { color: var(--text); font-weight: 650; }
+  .frame article ul, .frame article ol { padding-left: 1.3em; margin: 14px 0; } .frame article li { margin: 7px 0; } .frame article li::marker { color: var(--violet); }
+  .frame article :not(pre) > code { padding: 2px 6px; border-radius: 6px; background: var(--raised); font-size: 0.86em; overflow-wrap: anywhere; }
+  .frame article pre { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk) !important; overflow-x: auto; font-size: 0.86rem; line-height: 1.6; }
+  .frame article table { display: block; overflow-x: auto; border-collapse: collapse; margin: 18px 0; font-size: 0.95rem; } .frame th { text-align: left; font-weight: 600; } .frame thead:not(:has(th:not(:empty))) { display: none; }
+  .frame th, .frame td { padding: 10px 18px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .frame td { color: #d3cbe2; } .frame td:last-child { min-width: 15em; }
+  .frame article picture img { display: block; margin: 22px 0; border: 1px solid var(--line); border-radius: 14px; }
+  .frame .after { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; margin-top: 60px !important; padding-top: 22px; border-top: 1px solid var(--line); }
+  @media (max-width: 860px) { .frame { grid-template-columns: minmax(0, 1fr); } .frame > nav { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 0 18px; margin-bottom: 30px; padding-bottom: 14px; border-bottom: 1px solid var(--line); } .frame > nav ul { display: none; } }
+</style>

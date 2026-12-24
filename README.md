@@ -91,6 +91,7 @@ call you. [Every step and every setting →](docs/setup.md)
 | [`pi-extensions/worker`](pi-extensions/worker) | How a worker reports back |
 | [`supervisor`](supervisor) | Tests, releases and rolls back new versions of her |
 | [`deploy/azure`](deploy/azure) | Everything in Azure, as Bicep |
+| [`site`](site) | The website, built with Astro. It shows these docs too. |
 | [`scripts/probes`](scripts/probes) | Live checks against the real services |
 | [`docs`](docs) | How all of it works |
 

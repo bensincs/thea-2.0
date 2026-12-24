@@ -45,7 +45,7 @@ from=$releases/latest/download
 mkdir -p "$dir/versions"
 chmod 700 "$dir"
 work=$(mktemp -d "$dir/versions/.new.XXXXXX")
-trap 'rm -rf "$work"' EXIT INT TERM
+trap 'rm -rf "$work"; rmdir "$dir/versions" "$dir" 2>/dev/null || true' EXIT INT TERM
 curl -fsSL --retry 3 "$from/SHA256SUMS" -o "$work/SHA256SUMS" || { echo "No release was found at $from" >&2; exit 1; }
 line=$(grep -E "^[a-f0-9]{64}  thea-server-[0-9]+\.[0-9]+\.[0-9]+-linux-$arch\.tar\.gz\$" "$work/SHA256SUMS" | head -n 1) || true
 [ -n "$line" ] || { echo "That release has no download for linux $arch." >&2; exit 1; }

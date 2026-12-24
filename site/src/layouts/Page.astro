@@ -1,0 +1,40 @@
+---
+import '@fontsource-variable/figtree/wght.css';
+import '../styles.css';
+import { repository, to } from '../site';
+const { title, about } = Astro.props as { title: string; about: string };
+const here = Astro.url.pathname, links = [['install/', 'Install'], ['docs/setup/', 'Docs']] as const;
+const open = (path: string) => path.startsWith('docs') ? here.includes('/docs/') : here.startsWith(to(path));
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={about} />
+    <meta name="theme-color" content="#0d0918" />
+    <link rel="icon" type="image/png" href={to('favicon.png')} />
+    <link rel="canonical" href={new URL(here, Astro.site)} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={about} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={new URL(to('media/share.jpg'), Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="top">
+      <a class="mark" href={to('')}><img src={to('favicon.png')} width="32" height="32" alt="" />Thea</a>
+      <nav aria-label="Main">
+        {links.map(([path, name]) => <a href={to(path)} aria-current={open(path) ? 'page' : undefined}>{name}</a>)}
+        <a href={repository}>GitHub</a>
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <p>Thea is free and open source under <a href={`${repository}/blob/main/LICENSE`}>GPL-3.0</a>.</p>
+      <p>This site sets no cookies and tracks nobody.</p>
+    </footer>
+  </body>
+</html>

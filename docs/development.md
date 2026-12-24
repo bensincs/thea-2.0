@@ -33,6 +33,21 @@ To try a build yourself, serve `.local/release` as `latest/download` and set `TH
 Downloads are checked against `SHA256SUMS` from the same release. They are not signed yet. Database changes must
 only add: an update that fails goes back to the copy made just before it.
 
+## The website
+
+`site/` is a small [Astro](https://astro.build) site with its own packages, apart from the server's. Its docs pages are the files in
+this folder, and it serves the installer, so there is one copy of each. A new page here must be listed in `site/src/site.ts`.
+
+```sh
+cd site && npm ci
+npm run dev                                   # http://localhost:4321
+npm run build && node check.mjs               # what GitHub does: builds it and checks every link
+```
+
+GitHub publishes it on Pages once the repository is public: choose **Settings → Pages → Source: GitHub Actions** once. The address, and
+the install command it shows, come from there, including a custom domain. When the Mac or iPhone app can be downloaded, say so in `ready` in
+`site/src/site.ts`.
+
 ## Probes
 
 Live checks against real services. They ask for `--run`, because **most cost money** (Copilot requests, or Foundry
