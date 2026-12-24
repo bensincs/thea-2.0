@@ -6,6 +6,8 @@ import { availableModels, Brain, sdkDriver } from "@thea/brain";
 import { checkFoundry, credential, foundryTransport, VoiceError } from "@thea/voice";
 import type { Live } from "./settings.js";
 import { Vault } from "@thea/backup";
+import { checks } from "./checks.js";
+import { release } from "./version.js";
 
 try {
   const home=resolve(process.env.THEA_HOME||repo);
@@ -27,16 +29,18 @@ try {
     const now = app.settings!.values(); if (!now.foundryEndpoint || !now.voiceModel) throw new VoiceError("not_set_up", "Set up voice first, in the Mac app's Settings.", 503);
     return foundryTransport(now.foundryEndpoint, now.voiceModel, now.azureSignIn).open(...call);
   } };
-  const app = createApp({ ...settings, iconsDir: join(settings.home, ".local/icons"), backups: settings.trial ? undefined : { source: settings, defaults: settings.backup, vault: (account, signIn) => { const azure = credential(signIn); return new Vault(account, async () => (await azure.getToken("https://storage.azure.com/.default")).token); } }, live: settings.trial ? undefined : { defaults, models: availableModels, checkVoice: now => checkFoundry(now.foundryEndpoint, now.voiceModel, now.azureSignIn) }, dispatcher:settings.board&&!settings.trial?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:transport, log,
+  const app = createApp({ ...settings, version: release.version, checks: settings.trial ? undefined : health => { const now = app.settings!.values(); return checks({ home, health, voice: { endpoint: now.foundryEndpoint, model: now.voiceModel, signIn: now.azureSignIn } }); }, iconsDir: join(settings.home, ".local/icons"), backups: settings.trial ? undefined : { source: settings, defaults: settings.backup, vault: (account, signIn) => { const azure = credential(signIn); return new Vault(account, async () => (await azure.getToken("https://storage.azure.com/.default")).token); } }, live: settings.trial ? undefined : { defaults, models: availableModels, checkVoice: now => checkFoundry(now.foundryEndpoint, now.voiceModel, now.azureSignIn) }, dispatcher:settings.board&&!settings.trial?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:transport, log,
     brainFactory: settings.trial?undefined:(approvals,changed,jobs,evolution,identity,schedules,live,style,whiteboard)=>{const brain:Brain=new Brain(live?.brainModel??settings.brainModel,live?.brainThinking??settings.brainThinking,
-      (model,thinking)=>sdkDriver({cwd:settings.brainCwd,sessionDir:settings.brainSessionDir,model,thinking,approvals,jobs,mcp:settings.brainMcp,terminal,notice:()=>notice(),evolution,identity,schedules,style,whiteboard,from:()=>brain.chat(),releaseSkills:join(repo,".pi/skills")}),changed,45_000,()=>JSON.stringify({ownersLocalTime:identity?.localTime()||"unknown",repositories:settings.repos,jobs:jobs?.list().filter(j=>!["done","cancelled"].includes(j.state)).map(({id,title,cwd,useWorktree,state,question,update})=>({id,title,cwd,useWorktree,state,question,update}))||[],boardConfigured:!!jobs,selfUpdates:evolution?.list()}));return brain;},
+      (model,thinking)=>sdkDriver({cwd:settings.brainCwd,sessionDir:settings.brainSessionDir,model,thinking,approvals,jobs,mcp:settings.brainMcp,terminal,notice:()=>notice(),evolution,identity,schedules,style,whiteboard,from:()=>brain.chat(),releaseSkills:evolution?join(repo,".pi/skills"):undefined}),changed,45_000,()=>JSON.stringify({ownersLocalTime:identity?.localTime()||"unknown",repositories:settings.repos,jobs:jobs?.list().filter(j=>!["done","cancelled"].includes(j.state)).map(({id,title,cwd,useWorktree,state,question,update})=>({id,title,cwd,useWorktree,state,question,update}))||[],boardConfigured:!!jobs,selfUpdates:evolution?.list()}));return brain;},
   });
   notice=()=>app.tunnel?.notice();
   app.server.listen(settings.port, "127.0.0.1", () => log("listening", String(settings.port)));
-  app.server.once("error", () => { log("server_failed", "listen_failed"); void app.close().finally(() => { process.exitCode = 1; }); });
+  app.server.once("error", error => { if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") console.error(`Port ${settings.port} is already in use. Stop what is using it, or change THEA_PORT.`); log("server_failed", "listen_failed"); void app.close().finally(() => { process.exitCode = 1; }); });
   const stop = () => { log("stopping", "signal"); void app.close().catch(() => { process.exitCode = 1; }); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
-} catch {
-  console.error(JSON.stringify({ event: "startup_failed", code: "invalid_configuration", message: "Check .env against .env.example." }));
+} catch (error) {
+  // Only our own messages are safe to show: others could quote a private file.
+  const message = error instanceof Error && error.constructor === Error && /^(Invalid )?THEA_|^Invalid /.test(error.message) ? error.message : "Check .env against .env.example.";
+  console.error(JSON.stringify({ event: "startup_failed", code: "invalid_configuration", message }));
   process.exitCode = 1;
 }

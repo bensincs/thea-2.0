@@ -1,5 +1,6 @@
 {
   "name": "thea",
+  "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -27,7 +28,8 @@
     "probe:rex": "tsx scripts/probes/rex.ts",
     "probe:vikunja": "tsx scripts/probes/vikunja.ts",
     "probe:vikunja-local": "tsx scripts/probes/vikunja-local.ts",
-    "backup": "tsx --conditions=development scripts/backup.ts",
+    "thea": "tsx --conditions=development apps/server/src/cli.ts",
+    "release": "node scripts/release.mjs",
     "probe:board": "tsx --conditions=development scripts/probes/board.ts",
     "probe:workers": "tsx --conditions=development scripts/probes/workers.ts"
   },

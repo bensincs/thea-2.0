@@ -57,18 +57,17 @@ does it and reports back. The voice may only say something is done once the brai
 
 ## Start
 
-You need a machine that stays on, with [Node 24+](https://nodejs.org), Go, the Azure CLI, a
-GitHub Copilot login in [Pi](https://github.com/earendil-works/pi), a Microsoft
-Foundry resource with `gpt-live-1.2`, and a Mac with Xcode for the apps.
+You need a Linux machine that stays on, an Azure subscription, GitHub Copilot, and a Mac with Xcode for the apps.
+There are no public downloads yet, so build the server's installer first:
 
 ```sh
-cp .env.example .env
-npx --yes @yarnpkg/cli-dist@4.19.0 install --immutable
-npx --yes @yarnpkg/cli-dist@4.19.0 build
-npx --yes @yarnpkg/cli-dist@4.19.0 start      # on the server; shows a Tailscale sign-in link
+az login                                      # on the server; the installer stops without it
+node scripts/release.mjs                      # builds the downloads into .local/release
 
 cd apps/apple && ./build.sh                   # on the Mac, builds Thea.app
 ```
+
+The installer checks the machine, sets everything up and starts her. [How to install it](docs/setup.md)
 
 Open the app, sign in to Tailscale on the **Server** page, and press **Talk**. She asks what to
 call you. [Every step and every setting →](docs/setup.md)

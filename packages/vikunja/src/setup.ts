@@ -65,7 +65,7 @@ export async function initializeBoard(options:{binary:string;dir:string;port:num
   await api("/projects/"+project+"/webhooks","PUT",{target_url:options.hookTarget,secret,events:["task.created","task.updated"],is_enabled:true});
   const routes=await api<Record<string,Record<string,unknown>>>("/routes");const permissions:Record<string,string[]>={};
   for(const group of ["projects","projects_views","projects_views_tasks","projects_webhooks","tasks","labels","tasks_labels"])if(routes[group])permissions[group]=Object.keys(routes[group]!);
-  const limited=await api<{token:string}>("/tokens","PUT",{title:"Thea board service",expires_at:new Date(Date.now()+90*86400000).toISOString(),permissions});
+  const limited=await api<{token:string}>("/tokens","PUT",{title:"Thea board service",expires_at:new Date(Date.now()+3650*86400000).toISOString(),permissions});
   const config:BoardConfig={baseUrl,token:limited.token,project,view,buckets,secret,proxyPort:options.proxyPort};
   await writeFile(file,JSON.stringify(config,null,2)+"\n",{mode:0o600});return config;
  }finally{await running.stop();}

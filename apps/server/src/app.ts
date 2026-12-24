@@ -9,6 +9,8 @@ import { Supervisor,type AutonomyOptions } from "@thea/brain";
 import {type WhiteboardPort,Evolution,type EvolutionOptions} from "@thea/tools";
 import { Approvals } from "@thea/policy";
 import { Tunnel, type TunnelOptions } from "./tunnel.js";
+import type { Check, Health } from "./checks.js";
+import { API } from "./version.js";
 import { AnnotationError, Icons, Whiteboard } from "./whiteboard.js";
 import { Settings, SettingError, type Appliers, type Live } from "./settings.js";
 import { BackupError, Backups, type Source, type Vault } from "@thea/backup";
@@ -40,7 +42,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;version?:string;checks?:(health:Health)=>Promise<Check[]>;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
   if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
@@ -109,6 +111,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   const from=options.backups,backups=from?new Backups(store,from.source,account=>from.vault(account,settings?.values().azureSignIn||"default"),from.defaults,()=>identity.view().timezone,text=>{const id="backup:"+Date.now();whatsapp?.notify(id,text);publish({type:"reminder",data:{id,text}});},event=>options.log?.(event,"backup")):undefined;
   const tunnel=options.tunnel?new Tunnel(options.tunnel,event=>options.log?.(event,"tailscale")):undefined;
   let stopping = false;
+  const health = () => ({ ok: !brain || brain.health().state!=="error", phase: evolution?8:options.voicePolicy?6:dispatcher?4:jobs.board?3:brain?2:1, trial:!!options.trial,version:options.version,releaseId:options.releaseId,evolution:evolution?.health(),voice: voice.status.state, brain: brain?.health() || "not-connected", board:{configured:!!jobs.board,error:jobs.lastError}, workers:{enabled:!!dispatcher?.enabled(),paused:jobs.paused(),active:jobs.runs().length,model:dispatcher?.model()},autonomy:supervisor?.health(),announcements:voice.announcements.health(),whatsapp:whatsapp?.health()||{enabled:false,state:"off"},tailscale:tunnel?.health()||{state:"off"},backup:backups?.health()||{state:"off"} });
   const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -123,6 +126,8 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       json(res, known ? error.status : 500, { error: known ? error.message : "The request failed.", code: error instanceof VoiceError ? error.code : "request_failed" });
     });
   });
+  // Said once at the start, so the log explains a part that is off.
+  if(options.checks)server.once("listening",()=>{void options.checks!(health()).then(found=>{for(const check of found)if(check.state!=="ok"&&["disk","azure","voice","models","workers","git"].includes(check.id))options.log?.("check_"+check.state,check.id+": "+check.detail+(check.fix?" "+check.fix:""));}).catch(()=>{});});
   if(tunnel)server.once("listening",()=>tunnel.start((server.address() as AddressInfo).port));
   if(!options.trial)server.once("listening",()=>schedules.start());
   if(backups)server.once("listening",()=>backups.nightly.start());
@@ -168,9 +173,9 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       }
       const client = clients.get(owner)!; client.touched = now;
       res.setHeader("Set-Cookie", `thea_client=${owner}; Path=/; HttpOnly; SameSite=Strict${origin.startsWith("https:") ? "; Secure" : ""}`);
-      json(res, 200, { csrf: client.csrf, snapshot: snapshot(), cursor: store.lastEventId() }); return;
+      json(res, 200, { csrf: client.csrf, snapshot: snapshot(), cursor: store.lastEventId(), version: options.version, api: API }); return;
     }
-    if (path === "/health" && req.method === "GET") { json(res, brain?.health().state==="error"?503:200, { ok: !brain || brain.health().state!=="error", phase: evolution?8:options.voicePolicy?6:dispatcher?4:jobs.board?3:brain?2:1, trial:!!options.trial,releaseId:options.releaseId,evolution:evolution?.health(),voice: voice.status.state, brain: brain?.health() || "not-connected", board:{configured:!!jobs.board,error:jobs.lastError}, workers:{enabled:!!dispatcher?.enabled(),paused:jobs.paused(),active:jobs.runs().length,model:dispatcher?.model()},autonomy:supervisor?.health(),announcements:voice.announcements.health(),whatsapp:whatsapp?.health()||{enabled:false,state:"off"},tailscale:tunnel?.health()||{state:"off"},backup:backups?.health()||{state:"off"} }); return; }
+    if (path === "/health" && req.method === "GET") { json(res, brain?.health().state==="error"?503:200, health()); return; }
     if (path.startsWith("/api/")) {
       const client = owner && clients.get(owner);
       if (!client) throw new HttpError(401, "Reconnect to Thea.");
@@ -232,6 +237,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       }
       if(req.method==="GET"&&path==="/api/reminders"){json(res,200,{timezone:identity.view().timezone,reminders:schedules.list()});return;}
       if(req.method==="POST"&&path==="/api/reminders/cancel"){schedules.cancel((await body(req)).id,"owner");json(res,200,{ok:true});return;}
+      if(req.method==="GET"&&path==="/api/checks"){json(res,200,{version:options.version,checks:await options.checks?.(health())||[]});return;}
       if(req.method==="GET"&&path==="/api/tailscale"){json(res,200,tunnel?.status()||{state:"off"});return;}
       if(req.method==="GET"&&path==="/api/identity"){json(res,200,identity.view());return;}
       if(req.method==="POST"&&path==="/api/identity"){const data=await body(req);if(data.name!==undefined)identity.setName(data.name);if(data.soul!==undefined)identity.setSoul(data.soul);json(res,200,identity.view());return;}

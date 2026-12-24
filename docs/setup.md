@@ -2,12 +2,42 @@
 
 ## The server
 
-Runs on Linux (tested on Ubuntu) with Node 24 or later. You also need:
+Runs on Linux with systemd, on an Intel, AMD or ARM processor (tested on Ubuntu 24.04). First install the
+[Azure CLI](https://aka.ms/install-azure-cli) and sign in with `az login`. Then, as yourself, not root:
 
-- **Go**, to build the small Tailscale helper
-- **Azure CLI**, signed in (`az login`) as someone with *Cognitive Services User* and *Cognitive Services OpenAI User* on the Foundry resource
-- **Pi**, signed in to GitHub Copilot: run `pi` once and use `/login`
-- **[Rex](#workers)**, if you want background workers
+```sh
+curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/install.sh | sh
+```
+
+There is no public release yet, so for now [build one](development.md#releasing-the-server).
+
+It checks the machine first, and changes nothing if something is missing. Then it finds or creates your voice
+model, signs you in to GitHub Copilot, makes the job board, starts her and shows a Tailscale link. It brings its
+own Node, Pi and Vikunja. She starts with the machine, and comes back by herself after a crash.
+
+| Command | |
+| --- | --- |
+| `thea doctor` | Checks everything, and says how to fix what is wrong |
+| `thea status`, `thea logs` | Is she running, and what is she doing |
+| `thea start`, `stop`, `restart` | |
+| `thea update` | Gets a newer version. `--check` only looks. |
+| `thea login`, `thea azure` | Sign in to GitHub Copilot, or choose her voice model |
+| `thea backup` | [Restore a backup](#backups) |
+| `thea uninstall` | Keeps what she knows. `--purge` deletes it. |
+
+**Only a full disk, a taken port or a broken setting stops her.** Anything else that is missing switches off that part
+alone: without Azure there is no voice, without Rex jobs wait on the board. Azure sign-in is required to install,
+but if it runs out later she keeps working on WhatsApp and jobs.
+
+An update waits until nobody is talking to her, copies her database, and switches. If the new version does not
+start within a minute, the old version and that copy come back.
+
+Everything is in `~/.local/share/thea`: `.env` for settings, `.local` for what she knows, `versions` for the program.
+
+### From source
+
+Needs Node 24 or later, Go, the Azure CLI, and [Pi](https://github.com/earendil-works/pi) signed in with
+`pi auth login github-copilot`. This is also the only way to let her [change her own code](self-updates.md).
 
 ```sh
 cp .env.example .env
@@ -19,13 +49,10 @@ npx --yes @yarnpkg/cli-dist@4.19.0 start
 She listens on `127.0.0.1:4310` and serves an API only; there is no web page. `.env` gives the
 starting values. Everything in [Settings](#settings) can be set later from the Mac app.
 
-To run her under the supervisor, which adds self-updates and rollback, see
-[Changing herself](self-updates.md).
-
 ## Voice: Microsoft Foundry
 
-Create a Foundry resource with a `gpt-live-1.2` deployment ([Bicep for one](azure.md)), then put its
-address on the app's **Server** page, or in `.env` as `THEA_FOUNDRY_ENDPOINT`. Sign-in is by your
+`thea azure` finds or creates this for you. By hand: create a Foundry resource with a `gpt-live-1.2`
+deployment ([Bicep](azure.md)), then put its address on the app's **Server** page, or in `.env` as `THEA_FOUNDRY_ENDPOINT`. Sign-in is by your
 Azure identity, never a key. `THEA_AZURE_CREDENTIAL` is `azure-cli` for your own login or
 `managed-identity` for a service. Calls are billed by Azure.
 
@@ -47,7 +74,7 @@ address instead, type it on the Server page; plain `http` is accepted only for t
 Workers are Pi sessions in Rex, a terminal multiplexer, so you can watch or join
 one. With Rex running, they start by themselves. `THEA_WORKERS_ENABLED=false` turns them off.
 
-The job board is [Vikunja](https://vikunja.io), running privately beside her:
+The job board is [Vikunja](https://vikunja.io), running privately beside her. The installer sets it up. From source:
 
 ```sh
 bash scripts/probes/setup-local.sh --run                                        # downloads it
@@ -55,7 +82,7 @@ node --import tsx --conditions=development scripts/setup-board.ts --run         
 .local/tools/vikunja --config "$PWD/.local/vikunja/config.yml" web              # runs it
 ```
 
-Setup makes a token that lasts **90 days**; renew it before then. It listens on this machine only.
+It listens on this machine only. Boards made before version 0.1.0 have a token that lasts 90 days.
 `THEA_VIKUNJA_CONFIG=off` turns the board off.
 
 ## WhatsApp
@@ -112,8 +139,8 @@ the server never keeps it. They expire after 30 days. If three in a row fail, sh
 To restore on a new machine, sign in to Azure and put the key in a file:
 
 ```sh
-yarn backup list
-yarn backup restore KEY_FILE EMPTY_FOLDER latest STORAGE_ACCOUNT
+thea backup list
+thea backup restore KEY_FILE EMPTY_FOLDER latest STORAGE_ACCOUNT
 ```
 
 With Thea stopped, move `thea/thea.db`, `thea/brain` and `thea/vikunja` into `.local/`, and `thea/env`

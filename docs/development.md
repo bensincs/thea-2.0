@@ -12,6 +12,27 @@ GitHub runs the first on every push. It has no secrets and deploys nothing.
 Yarn is pinned and run through `npx`, so it need not be installed. To try a change without touching the real
 Thea, use a probe: each has its own database, folders and workers, and cleans up.
 
+## Releasing the server
+
+The whole server has one version, in the root `package.json`. Raise the last number for a fix, the middle one for
+something new, and the first when an older app or server would stop working with it. `/health` and `thea version` report it. `API` in
+`apps/server/src/version.ts` goes up only for that last kind, so an app can tell.
+
+```sh
+node scripts/release.mjs                      # builds both processors into .local/release; publishes nothing
+git tag v0.1.0 && git push origin v0.1.0      # publishes, if everything below passes
+```
+
+The tag must match `package.json`. GitHub then runs the checks, builds the downloads, and on fresh Intel and ARM machines
+[installs, crashes, updates, breaks and removes her](../scripts/test-install.sh). Only then does it publish. Run the **Release**
+workflow by hand to do all that without publishing.
+
+To try a build yourself, serve `.local/release` as `latest/download` and set `THEA_RELEASES` to that address. `THEA_DIR` and
+`THEA_SERVICE` install it beside another Thea.
+
+Downloads are checked against `SHA256SUMS` from the same release. They are not signed yet. Database changes must
+only add: an update that fails goes back to the copy made just before it.
+
 ## Probes
 
 Live checks against real services. They ask for `--run`, because **most cost money** (Copilot requests, or Foundry

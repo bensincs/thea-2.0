@@ -25,7 +25,7 @@
     "default": "./dist/index.js"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
+    "build": "esbuild src/index.ts src/cli.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
     "typecheck": "tsc --noEmit",
     "test": "tsx --conditions=development --test src/*.test.ts",
     "dev": "tsx --conditions=development src/index.ts"

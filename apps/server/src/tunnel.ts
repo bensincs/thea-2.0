@@ -22,7 +22,7 @@ export class Tunnel {
     if (this.closed) return;
     if (!existsSync(this.options.binary)) { this.now = { state: "off", message: "Built-in Tailscale is missing. Install Go and build again." }; return; }
     const { PATH, HOME, TMPDIR, HTTPS_PROXY, NO_PROXY } = process.env;
-    const child = spawn(this.options.binary, ["-dir", this.options.dir, "-name", this.options.name, "-target", "http://127.0.0.1:" + port], { stdio: ["pipe", "pipe", "ignore"], env: { PATH, HOME, TMPDIR, HTTPS_PROXY, NO_PROXY, ...(this.options.key ? { THEA_TAILSCALE_AUTHKEY: this.options.key } : {}) } });
+    const child = spawn(this.options.binary, ["-dir", this.options.dir, "-name", this.options.name, "-target", "http://127.0.0.1:" + port], { stdio: ["pipe", "pipe", "ignore"], env: { PATH, HOME, TMPDIR, HTTPS_PROXY, NO_PROXY, TS_LOGS_DIR: this.options.dir, ...(this.options.key ? { THEA_TAILSCALE_AUTHKEY: this.options.key } : {}) } });
     this.child = child; this.now = { state: "starting" };
     createInterface({ input: child.stdout! }).on("line", line => {
       try { const next = JSON.parse(line) as TunnelStatus; if (!STATES.includes(next.state)) return; if (next.state !== this.now.state) this.log("tailscale_" + next.state); if (next.state === "running") this.failures = 0; this.now = next; } catch { /* Only status lines matter. */ }
