@@ -1,5 +1,6 @@
 #!/bin/sh
-# Installs Thea's server on Linux, for the person who runs this. It never uses root itself.
+# Downloads Thea's server for the person who runs this, and adds the `thea` command. Then `thea start` sets her up.
+# It never uses root, and starts nothing.
 #   THEA_VERSION=1.2.3   a particular version      THEA_DIR=/path   somewhere other than ~/.local/share/thea
 set -eu
 releases=${THEA_RELEASES:-@RELEASES@}
@@ -24,8 +25,6 @@ if [ -n "$arch" ] && ! ls /lib/*/libatomic.so.1 /lib64/libatomic.so.1 /usr/lib/l
 fi
 if ! command -v systemctl >/dev/null 2>&1; then need 'systemd is missing. It keeps Thea running.'
 elif ! systemctl --user show-environment >/dev/null 2>&1; then need 'systemd is not running for your account. Log in directly (by SSH or on the screen), not through su or sudo.'; fi
-if ! command -v az >/dev/null 2>&1; then need 'The Azure CLI is missing: https://aka.ms/install-azure-cli   Then run: az login'
-elif ! az account get-access-token --output none >/dev/null 2>&1; then need 'The Azure CLI is not signed in. Run: az login'; fi
 where=$dir; while [ ! -d "$where" ]; do where=$(dirname "$where"); done
 [ -w "$where" ] || need "You cannot write to $where."
 space=$(df -Pk "$where" | awk 'NR == 2 { print $4 }')
@@ -61,4 +60,4 @@ rm -rf "$dir/versions/$version"
 mv "$work/app" "$dir/versions/$version"
 rm -rf "$work"
 trap - EXIT INT TERM
-"$dir/versions/$version/bin/thea" setup || { echo "Setup did not finish. To try again: $dir/versions/$version/bin/thea setup" >&2; exit 1; }
+"$dir/versions/$version/bin/thea" install

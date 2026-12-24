@@ -1,11 +1,12 @@
 ---
 title: Changing herself
 about: How Thea can change her own code, and what stops a bad change.
-order: 5
+order: 8
 ---
 
-**Off by default.** To allow it, set `THEA_RELEASES_ENABLED=true` in `.env` and run her
-[under the supervisor](#running-under-the-supervisor).
+**This only works when she runs [from source](development.md#running-her-from-source).** An installed Thea has no source code to
+change; she gets new versions with `thea update`. It is off by default. To allow it, set `THEA_RELEASES_ENABLED=true` in `.env` and
+run her [under the supervisor](#running-under-the-supervisor).
 
 Ask: *"Make your reminders say the weekday."* She changes her own code, and you get a tested update, or
 nothing at all.

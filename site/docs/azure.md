@@ -1,38 +1,40 @@
 ---
 title: Azure
-about: Everything Thea has in Azure, and how to change it.
-order: 6
+about: What Thea creates in your Azure subscription, and what it costs.
+order: 5
 ---
 
-`deploy/azure/main.bicep` declares everything Thea has in Azure, and `thea.bicepparam` holds your
-own names. Git ignores that file. Change these files, not the portal.
-
-| Resource | What for |
-| --- | --- |
-| Foundry account | Her voice. Sign-in by identity only; keys are off. |
-| `gpt-live-1.2` deployment | Live conversation. Capacity 1 is about one new call a minute. |
-| `gpt-6-luna` deployment | Kept from an earlier setup. Her brain uses GitHub Copilot, not this. |
-| Two role assignments | Let you use the account |
-| Storage account (`backup.bicep`) | [Encrypted backups](server.md#backups), private, kept 30 days |
-
-You need the Azure CLI, signed in. The script stops if it is not.
+Thea uses your own Azure subscription. Install the [Azure CLI](https://aka.ms/install-azure-cli), sign in, and she does the rest:
 
 ```sh
 az login
-cp deploy/azure/example.bicepparam deploy/azure/thea.bicepparam   # then fill in your values
-az group create --name rg-thea --location swedencentral           # first time only
-bash deploy/azure/deploy.sh validate
-bash deploy/azure/deploy.sh what-if      # always read this first
-bash deploy/azure/deploy.sh apply        # shows it again and asks
+thea configure azure          # her voice
+thea configure backups        # storage for nightly backups, if you want them
 ```
 
-`apply` never deletes anything that is not in the files.
+She uses whichever subscription the Azure CLI has chosen; `az account set` changes it. Before anything is created,
+Azure lists exactly what will change and asks you.
 
-It uses the Azure CLI's current subscription and the group `rg-thea`. `THEA_AZURE_SUBSCRIPTION` and
-`THEA_AZURE_GROUP` choose others.
+| Command | What it creates, in the resource group `rg-thea` |
+| --- | --- |
+| `thea configure azure` | A Microsoft Foundry resource, with a `gpt-live-1.2` model that allows about one new call a minute |
+| | Permission for you to use it. Sign-in is by identity only: there are no keys to leak. |
+| `thea configure backups` | A private storage account that deletes backups after 30 days, and permission for you to write to it |
 
-## Known difference
+You need to be allowed to create resources and give permissions there, as an **Owner** is. If you already have a
+`gpt-live` model, `thea configure azure` offers that instead, and creates nothing.
 
-For one account made before these files, what-if reports one change nobody asked for: removing
-`properties.armFeatures: ["Microsoft.CognitiveServices/Fireworks.EnableDeploy"]`. Azure returns that property but
-does not document it as something you can set. Decide about it before applying; it is not assumed harmless.
+## What it costs
+
+Azure charges for calls by use, and a little for stored backups. A Foundry resource nobody calls costs nothing. See Azure's own
+[prices](https://azure.microsoft.com/pricing/details/cognitive-services/openai-service/).
+
+## Taking it away
+
+`thea uninstall` leaves Azure alone. To delete everything above, **including your backups**:
+
+```sh
+az group delete --name rg-thea
+```
+
+Check first that nothing else of yours is in that group.

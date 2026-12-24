@@ -1,9 +1,9 @@
 // The `thea` command: sets up, checks, updates and removes a Thea server.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Readable } from "node:stream";
@@ -13,8 +13,8 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { config, repo } from "./config.js";
 import { azure, checks, models, pi, run, workers, type Check, type Health } from "./checks.js";
 import { readEnv, writeEnv } from "./env.js";
-import { createVoice, findVoice, type VoiceModel } from "./foundry.js";
-import { foreign, inside, removeUnits, restart, service, start, stop, systemctl, writeUnits } from "./service.js";
+import { createBackupStorage, createVoice, findVoice, type VoiceModel } from "./foundry.js";
+import { foreign, inside, installed, removeUnits, restart, service, start, stop, systemctl, writeUnits } from "./service.js";
 import { newer, pick, release, VERSION } from "./version.js";
 
 /** An installed copy lives in HOME/versions/1.2.3, with HOME/current pointing at the one in use. */
@@ -38,6 +38,13 @@ const settings = () => { const env = readEnv(envFile); return { env, port: Numbe
 async function health(): Promise<Health | undefined> {
   try { const found = await (await fetch(`http://127.0.0.1:${settings().port}/health`, { signal: AbortSignal.timeout(3000) })).json() as Health; return typeof found.voice === "string" ? found : undefined; } catch { return undefined; }
 }
+/** Talks to the running server exactly as the apps do. */
+async function api<T>(path: string, data?: unknown): Promise<T> {
+  const at = `http://127.0.0.1:${settings().port}`, hello = await fetch(at + "/api/bootstrap"), { csrf } = await hello.json() as { csrf: string };
+  const answer = await fetch(at + path, { method: data === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json", "X-Thea-Csrf": csrf, Cookie: hello.headers.get("set-cookie")!.split(";")[0]! }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+  const body = await answer.json().catch(() => ({})) as T & { error?: string }; if (!answer.ok) throw new Stop(body.error || "She did not accept that."); return body;
+}
+const yes = async (question: string) => /^y(es)?$/i.test(await ask(question + " [y/N] ") || "");
 const show = (list: Check[]) => { for (const check of list) { say(`${check.state === "ok" ? paint(32, "✓") : check.state === "off" ? paint(33, "–") : paint(31, "✗")} ${check.name.padEnd(19)} ${check.detail}`); if (check.fix) say(`  ${"".padEnd(19)} ${paint(36, check.fix)}`); } };
 /** What the Mac app saved wins over .env, so check what she will really use. */
 function voiceNow() {
@@ -54,17 +61,33 @@ async function doctor() {
 const free = (port: number) => new Promise<boolean>(done => { const server = createServer(); server.once("error", () => done(false)); server.listen(port, "127.0.0.1", () => server.close(() => done(true))); });
 async function freePort(from: number, taken: number[] = []) { for (let port = from; port < from + 200; port++) if (!taken.includes(port) && await free(port)) return port; throw new Stop(`No free port was found from ${from}.`); }
 
-async function chooseVoice(make = false): Promise<VoiceModel | undefined> {
+async function signedIn() { const account = await azure(run); if (account.state !== "ok") throw new Stop(`${account.detail} ${account.fix}`); }
+async function region() { return (await ask("Azure region [swedencentral]: ")) || "swedencentral"; }
+async function chooseVoice(again = false): Promise<VoiceModel | undefined> {
   say("Looking for a live voice model in your Azure subscription…"); const found = await findVoice(run);
-  if (found.length === 1 && !make) { say(`Using ${found[0]!.deployment} in ${found[0]!.account}.`); return found[0]; }
+  if (found.length === 1 && !again) { say(`Using ${found[0]!.deployment} in ${found[0]!.account}.`); return found[0]; }
   if (found.length) {
-    found.forEach((item, i) => say(`  ${i + 1}. ${item.deployment} in ${item.account}`));
-    const picked = found[Number(await ask(`Which one? 1 to ${found.length}, or Enter for none: `)) - 1]; if (picked) return picked;
-  } else say("There is none yet.");
-  const answer = await ask("Create one now? You pay Azure only for the calls you make. [y/N] "); if (!/^y(es)?$/i.test(answer || "")) return undefined;
-  return createVoice(run, root, (await ask("Azure region [swedencentral]: ")) || "swedencentral");
+    found.forEach((item, i) => say(`  ${i + 1}. ${item.deployment} in ${item.account}`)); say(`  ${found.length + 1}. Create a new one`);
+    const answer = Number(await ask(`Which one? 1 to ${found.length + 1}, or Enter for no change: `)); if (found[answer - 1]) return found[answer - 1]; if (answer !== found.length + 1) return undefined;
+  } else { say("There is none yet."); if (!await yes("Create one now? You pay Azure only for the calls you make.")) return undefined; }
+  return createVoice(run, root, await region());
 }
-const keepVoice = (found: VoiceModel) => writeEnv(envFile, { THEA_FOUNDRY_ENDPOINT: found.endpoint, THEA_LIVE_DEPLOYMENT: found.deployment });
+async function keepVoice(found: VoiceModel) {
+  writeEnv(envFile, { THEA_FOUNDRY_ENDPOINT: found.endpoint, THEA_LIVE_DEPLOYMENT: found.deployment });
+  // Running, she tries it first and uses it from the next call. New permissions can take Azure a few minutes.
+  if (await health()) for (let tries = 0; ; tries++) try { await api("/api/settings", { foundryEndpoint: found.endpoint, voiceModel: found.deployment }); break; } catch (error) { if (tries >= 20 || !/not allowed/.test(String(error))) throw error; if (!tries) say("Waiting for Azure to allow it…"); await sleep(15_000); }
+  say(`Voice: ${found.deployment} in ${found.account}.`);
+}
+async function setUpBackups() {
+  if (!await health()) throw new Stop(`Start her first: ${service} start`);
+  const now = await api<{ ready: boolean; enabled: boolean; account: string }>("/api/backup");
+  if (now.ready && !await yes(`Backups already go to ${now.account}. Start again with new storage and a new recovery key?`)) { if (!now.enabled) { await api("/api/backup", { enabled: true }); say("Backups are on."); } return; }
+  const typed = await ask("Storage account to use, or Enter to create one: "); if (typed === undefined) throw new Stop("This needs answers, so run it in a terminal.");
+  const account = typed || await createBackupStorage(run, root, await region()); if (!account) return;
+  say("Making the first backup and a test restore…"); let key = "";
+  for (let tries = 0; !key; tries++) try { key = (await api<{ key: string }>("/api/backup/setup", { account })).key; } catch (error) { if (typed || tries >= 20 || !/may not write/.test(String(error))) throw error; if (!tries) say("Waiting for Azure to allow it…"); await sleep(15_000); }
+  say(`\nBackups are on, every night. This is your recovery key. It is shown once, and nothing can open the backups without it:\n\n  ${paint(1, key)}\n`); await ask("Save it somewhere safe, away from this machine. Press Enter when you have: ");
+}
 function login() { return spawnSync(pi(), ["auth", "login", "github-copilot", "--no-browser"], { stdio: "inherit" }).status === 0; }
 async function chooseModels() {
   const { env } = settings(); if (env.THEA_BRAIN_MODEL) return;
@@ -82,8 +105,9 @@ const link = (version: string) => { const next = join(home, "current.new"); rmSy
 function command() {
   const bin = join(homedir(), ".local/bin"), file = join(bin, service), target = join(home, "current/bin/thea"); mkdirSync(bin, { recursive: true });
   let old = ""; try { old = realpathSync(file); } catch { /* Missing, or pointing at a version that is gone. */ }
-  if (old && !old.startsWith(realpathSync(home) + "/")) { say(`${file} is something else, so use ${target} instead.`); return; }
-  rmSync(file, { force: true }); symlinkSync(target, file); if (!(process.env.PATH || "").split(":").includes(bin)) say(`Add ${bin} to your PATH to use the ${service} command.`);
+  if (old && !old.startsWith(realpathSync(home) + "/")) { say(`${file} is something else, so use ${target} instead.`); return target; }
+  rmSync(file, { force: true }); symlinkSync(target, file);
+  if (!(process.env.PATH || "").split(":").includes(bin)) { say(`Log in again, or use the full path for now: ${file}`); return file; } return service;
 }
 const mind = (now: Health) => typeof now.brain === "object" ? now.brain.state : undefined;
 async function healthy(version: string, seconds: number) {
@@ -91,39 +115,89 @@ async function healthy(version: string, seconds: number) {
   return undefined;
 }
 
-async function setup() {
-  if (!packaged) throw new Stop("This is a source checkout. See site/docs/server.md, or use the installer.");
+async function firstStart() {
   if (process.getuid?.() === 0) throw new Stop("Run this as yourself, not as root: she works with your account's files and logins.");
   const other = foreign(); if (other) throw new Stop(`${other} belongs to something else. Remove it, or set THEA_SERVICE to another name.`);
-  const account = await azure(run); if (account.state !== "ok") throw new Stop(`${account.detail} ${account.fix}`);
+  await signedIn(); say(`Setting up Thea ${release.version}. This happens once.`);
   mkdirSync(join(home, ".local"), { recursive: true, mode: 0o700 }); chmodSync(home, 0o700);
   const running = await health(), before = readEnv(envFile), port = before.THEA_PORT ? Number(before.THEA_PORT) : await freePort(Number(process.env.THEA_PORT || 4310));
   if (before.THEA_PORT && !running && !await free(port)) throw new Stop(`Something else is using port ${port}. Stop it, or change THEA_PORT in ${envFile}.`);
   writeEnv(envFile, { THEA_PORT: before.THEA_PORT ? undefined : String(port), THEA_AZURE_CREDENTIAL: before.THEA_AZURE_CREDENTIAL ? undefined : "azure-cli", THEA_BRAIN_CWD: before.THEA_BRAIN_CWD ? undefined : homedir(), THEA_TAILSCALE: before.THEA_TAILSCALE ? undefined : process.env.THEA_TAILSCALE, THEA_TAILSCALE_NAME: before.THEA_TAILSCALE_NAME ? undefined : process.env.THEA_TAILSCALE_NAME });
-  say(paint(1, "\nVoice")); if (before.THEA_FOUNDRY_ENDPOINT) say("Already chosen."); else { const found = await chooseVoice(); if (found) keepVoice(found); else say("Skipped. Later: thea azure"); }
-  say(paint(1, "\nThinking")); if ((await models(run)).state === "ok") say("Already signed in to GitHub Copilot."); else if (await ask("Sign in to GitHub Copilot now? Press Enter, or n to skip: ").then(answer => answer !== undefined && !/^n/i.test(answer))) login(); else say("Skipped. Later: thea login");
+  say(paint(1, "\nVoice")); if (before.THEA_FOUNDRY_ENDPOINT) say("Already chosen."); else { const found = await chooseVoice(); if (found) await keepVoice(found); else say("Skipped. Later: thea configure azure"); }
+  say(paint(1, "\nThinking")); if ((await models(run)).state === "ok") say("Already signed in to GitHub Copilot."); else if (await ask("Sign in to GitHub Copilot now? Press Enter, or n to skip: ").then(answer => answer !== undefined && !/^n/i.test(answer))) login(); else say("Skipped. Later: thea configure copilot");
   if ((await models(run)).state === "ok") await chooseModels();
   say(paint(1, "\nJobs")); await board(port); const rex = await workers(run); say(rex.state === "ok" ? "Board ready, and Rex is running." : `Board ready. ${rex.detail} ${rex.fix}`);
-  say(paint(1, "\nStarting")); link(release.version); command(); await writeUnits(home);
+  say(paint(1, "\nStarting")); await writeUnits(home);
   if (!(await run("loginctl", "enable-linger")).ok) say("She will stop when you log out. To keep her on: sudo loginctl enable-linger " + (process.env.USER || ""));
   if (running) await restart(); else await start();
   if (!await healthy(release.version, 60)) throw new Stop("She did not start. Look at: thea logs");
   say(`Thea ${release.version} is running.`); await network();
-  say(paint(1, "\nChecks")); await doctor(); say(`\nNext: open the Thea app and sign in to the same Tailscale network. Check her any time with: ${service} doctor`);
+  say(paint(1, "\nChecks")); await doctor(); say(`\nNext: open the Thea app and sign in to the same Tailscale network.\nChange anything with ${service} configure, and check her with ${service} doctor.`);
 }
 async function network(wait = true) {
   let told = "";
   for (const end = Date.now() + 10 * 60_000; Date.now() < end; await sleep(1000)) {
     const now = await health(), state = now?.tailscale?.state; if (!state || state === "off" || state === "running" || (!wait && state === "starting")) return;
     if (state !== told && state !== "starting") {
-      const at = `http://127.0.0.1:${settings().port}`, hello = await fetch(at + "/api/bootstrap"), { csrf } = await hello.json() as { csrf: string };
-      const status = await (await fetch(at + "/api/tailscale", { headers: { "X-Thea-Csrf": csrf, Cookie: hello.headers.get("set-cookie")!.split(";")[0]! } })).json().catch(() => ({})) as { url?: string };
+      const status = await api<{ url?: string }>("/api/tailscale").catch(() => ({ url: undefined }));
       // The state can arrive a moment before its link.
       if (state === "signin" && !status.url) continue; told = state;
       say(state === "signin" ? `\nTo reach her from your Mac and iPhone, open this and sign in to Tailscale:\n\n  ${status.url}\n` : state === "https" ? "\nIn the Tailscale admin console, under DNS, turn on MagicDNS and HTTPS Certificates." : "\nApprove this machine in the Tailscale admin console.");
       if (!wait || !process.stdout.isTTY || process.env.THEA_YES) return; say("Waiting. Press Ctrl+C to do it later; she is already running.");
     }
   }
+}
+
+/** The last step of the installer: puts this version in place and nothing more. */
+function install() { link(release.version); const name = command(); say(`\nThea ${release.version} is downloaded. To set her up and start her:\n\n  ${name} start\n`); }
+async function begin() {
+  if (!installed()) return firstStart();
+  await start(); if (!await healthy(release.version, 60)) throw new Stop("She is not answering. Look at: thea logs"); say(`Thea ${release.version} is running.`); await network(false);
+}
+const onOff = (value: string) => { if (!["on", "off"].includes(value)) throw new Stop("Say on or off."); return value === "on" ? "true" : "false"; };
+/** Things only the server's own settings file holds. The Mac app has the rest. */
+const OWN: Record<string, { about: string; key: string; usual: string; valid(value: string): string }> = {
+  folder: { about: "The folder she works from", key: "THEA_BRAIN_CWD", usual: homedir(), valid: value => { const path = resolve(value.replace(/^~(?=\/|$)/, homedir())); if (!existsSync(path)) throw new Stop(`${path} does not exist.`); return path; } },
+  name: { about: "Her name on your Tailscale network", key: "THEA_TAILSCALE_NAME", usual: "thea", valid: value => { if (!/^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$/.test(value) || value.startsWith("thea-app-")) throw new Stop("Use a short name of small letters, digits and dashes."); return value; } },
+  tailscale: { about: "Whether other devices can reach her: on or off", key: "THEA_TAILSCALE", usual: "true", valid: onOff },
+  tools: { about: "Whether she uses the MCP servers set up in Pi: on or off", key: "THEA_BRAIN_MCP", usual: "true", valid: onOff },
+  port: { about: "Her port on this machine", key: "THEA_PORT", usual: "4310", valid: value => { if (!/^\d{4,5}$/.test(value) || Number(value) > 65535) throw new Stop("Use a number from 1000 to 65535."); return value; } },
+};
+async function configure([what, value]: string[]) {
+  const plain = (key: string) => { const item = OWN[key]!, now = settings().env[item.key] || item.usual; return now === "true" ? "on" : now === "false" ? "off" : now; };
+  if (!what) {
+    const now = voiceNow(), up = await health(), copy = up && await api<{ enabled: boolean; account: string }>("/api/backup").catch(() => undefined);
+    const rows: [string, string, string][] = [["azure", "Her voice", now.endpoint ? `${now.model} at ${new URL(now.endpoint).hostname}` : "not set up"], ["copilot", "What she thinks with", (await models(run)).state === "ok" ? "signed in" : "not signed in"], ["backups", "Nightly encrypted copies in Azure", copy ? copy.enabled ? copy.account : "off" : "start her to see"], ...Object.keys(OWN).map((key): [string, string, string] => [key, OWN[key]!.about, plain(key)])];
+    for (const [key, about, state] of rows) say(`  ${paint(36, key.padEnd(11))}${about.padEnd(58)}${state}`); say(`\nChange one with: ${service} configure NAME [VALUE]\nHer model, workers, WhatsApp and looks are in the Mac app.`); return;
+  }
+  if (what === "azure") { await signedIn(); const found = await chooseVoice(true); if (found) await keepVoice(found); else say("Nothing changed."); if (packaged && await health() && !(await api<{ ready: boolean }>("/api/backup")).ready && await yes("Set up nightly encrypted backups in Azure too?")) await setUpBackups(); return; }
+  if (what === "copilot") { if (!login()) throw new Stop("Not signed in."); await chooseModels(); if (packaged && await health()) { await restart(); say(await healthy(release.version, 60) ? "Signed in, and she is running with it." : "Signed in. Look at: thea logs"); } return; }
+  if (what === "backups") { await signedIn(); await setUpBackups(); return; }
+  const item = OWN[what]; if (!item) throw new Stop(`There is nothing called ${what}. See: ${service} configure`);
+  if (value === undefined) { say(`${plain(what)}\n\n${item.about}. Change it with: ${service} configure ${what} VALUE`); return; }
+  const next = item.valid(value), up = await health(); if (what === "port" && next !== settings().env.THEA_PORT && !await free(Number(next))) throw new Stop(`Something else is using port ${next}.`);
+  writeEnv(envFile, { [item.key]: next }); if (packaged && up) { await restart(); if (!await healthy(release.version, 60)) throw new Stop("Saved, but she is not answering. Look at: thea logs"); } say(`${item.about.split(":")[0]}: ${plain(what)}`);
+}
+/** Puts a backup in place. What was here before is kept beside it. */
+async function restore([keyFile, name, account]: string[]) {
+  if (!packaged) throw new Stop("Only for an installed Thea."); if (!keyFile) throw new Stop(`Usage: ${service} backup restore KEY_FILE [NAME] [STORAGE_ACCOUNT]\nKEY_FILE is a file with your recovery key in it. NAME is one from the list, or a file. Without it, the latest is used.`);
+  if (!name || !existsSync(name)) await signedIn(); const { fetchBackup } = await import("./restore.js"), work = mkdtempSync(join(tmpdir(), "thea-restore-"));
+  try {
+    const saved = await backupAccount(), found = await fetchBackup(account || saved, resolve(keyFile), name, join(work, "out")), from = join(work, "out/thea");
+    say(`This backup was made ${new Date(found.made).toLocaleString()} and has ${found.turns} lines of conversation.`);
+    if (!process.argv.includes("--yes") && !await yes("Replace what she knows now with it?")) throw new Stop("Nothing was changed.");
+    const running = installed() && !!await health(); if (installed()) await stop();
+    const data = join(home, ".local"), aside = join(home, `before-restore-${Date.now()}`), port = settings().env.THEA_PORT; mkdirSync(data, { recursive: true, mode: 0o700 }); mkdirSync(aside, { mode: 0o700 });
+    for (const part of ["thea.db", "thea.db-wal", "thea.db-shm", "brain", "vikunja"]) if (existsSync(join(data, part))) renameSync(join(data, part), join(aside, part)); if (existsSync(envFile)) renameSync(envFile, join(aside, ".env"));
+    for (const part of ["thea.db", "brain", "vikunja"]) if (existsSync(join(from, part))) cpSync(join(from, part), join(data, part), { recursive: true }); if (existsSync(join(from, "env"))) { cpSync(join(from, "env"), envFile); chmodSync(envFile, 0o600); }
+    // Folders and ports belong to this machine, not the one the backup came from.
+    const folder = readEnv(envFile).THEA_BRAIN_CWD; writeEnv(envFile, { THEA_PORT: port, THEA_BRAIN_CWD: folder && existsSync(folder) ? undefined : homedir() }); const { moveBoard } = await import("@thea/vikunja"); await moveBoard(join(data, "vikunja"));
+    say(`Restored. What was here before is in ${aside}.`); if (running) await begin(); else say(`Start her with: ${service} start`); say("WhatsApp and Tailscale sign-ins are not in backups, so sign in to those again.");
+  } finally { rmSync(work, { recursive: true, force: true }); }
+}
+async function backupAccount() {
+  const file = resolve(home, settings().env.THEA_DB_PATH || ".local/thea.db"); if (!existsSync(file)) return settings().env.THEA_BACKUP_ACCOUNT || "";
+  const db = new DatabaseSync(file, { readOnly: true }); try { return String(JSON.parse(String(db.prepare("SELECT value FROM settings WHERE key='backup-config'").get()?.value || "{}")).account || settings().env.THEA_BACKUP_ACCOUNT || ""); } catch { return ""; } finally { db.close(); }
 }
 
 const downloads = () => (process.env.THEA_RELEASES || release.downloads || "").replace(/\/$/, "");
@@ -137,7 +211,7 @@ async function latest(version?: string) {
 async function update(args: string[]) {
   if (!packaged) throw new Stop("This is a source checkout. Update it with Git; see site/docs/self-updates.md.");
   const wanted = args.find(arg => !arg.startsWith("--")), found = await latest(wanted);
-  if (found.version === release.version) { say(`Thea ${release.version} is ${wanted ? "already installed" : "the latest version"}.`); return; }
+  if (found.version === release.version) { say(`Thea ${release.version} is ${wanted ? "already installed" : "the latest version"}.${installed() ? "" : ` Set her up with: ${service} start`}`); return; }
   if (!newer(found.version, release.version)) throw new Stop(`${found.version} is older than ${release.version}. Going back could lose data, so it is not supported.`);
   if (args.includes("--check")) { say(`Thea ${found.version} is available. You have ${release.version}.`); return; }
   // Asked from inside her own service, stopping it would also stop this.
@@ -156,6 +230,7 @@ async function update(args: string[]) {
 }
 /** Runs as the new version. The old one comes back, with its database, if this one does not start. */
 async function activate(args: string[]) {
+  if (!installed()) return install();
   const before = basename(realpathSync(join(home, "current"))), database = resolve(home, settings().env.THEA_DB_PATH || ".local/thea.db"), saved = join(home, ".local/before-update", `${before}.db`);
   if (!args.includes("--now")) for (let told = false; ; await sleep(3000)) { const now = await health(); if (!now || (now.voice === "off" && mind(now) !== "working")) break; if (!told) { say("Waiting until nobody is talking to her…"); told = true; } }
   process.env.THEA_KEEP_PATH = "1"; say(`Switching from ${before} to ${release.version}…`); await stop();
@@ -177,7 +252,7 @@ async function uninstall(args: string[]) {
   const purge = args.includes("--purge"); if (purge && !args.includes("--yes") && await ask(`This deletes her memories, conversations, jobs and logins in ${home}. Type delete to go on: `) !== "delete") throw new Stop("Nothing was removed.");
   await removeUnits(); const file = join(homedir(), ".local/bin", service); try { if (realpathSync(file).startsWith(realpathSync(home) + "/")) rmSync(file, { force: true }); } catch { /* Already gone. */ }
   if (purge) rmSync(home, { recursive: true, force: true }); else { rmSync(join(home, "current"), { force: true }); rmSync(join(home, "versions"), { recursive: true, force: true }); }
-  say(purge ? "Thea and everything she knew are gone from this machine." : `Thea is removed. Her memories and settings are still in ${home}; installing again uses them.`); say("Remove her machine in the Tailscale admin console too. Anything in Azure is still there.");
+  say(purge ? "Thea and everything she knew are gone from this machine." : `Thea is removed. Her memories and settings are still in ${home}; installing her again uses them.`); say("Remove her machine in the Tailscale admin console too. Anything in Azure is still there.");
 }
 async function status() {
   const now = await health(); say(`Thea ${release.version}${packaged ? "" : " (source checkout)"}: ${now ? now.version === release.version ? "running" : `running ${now.version || "an older version"}` : "not running"}`);
@@ -186,28 +261,33 @@ async function status() {
 }
 const HELP = `Thea ${release.version}
 
-  thea doctor             check everything, with how to fix it
+  thea start              sets her up the first time, then starts her
+  thea stop, restart
   thea status             is she running, and where
-  thea start|stop|restart
+  thea doctor             checks everything, and says how to fix it
+  thea configure          her Azure resources, sign-ins, backups and more
+  thea update [version]   a newer version; --check only looks, --now does not wait for a quiet moment
+  thea backup             now, list, or restore KEY_FILE
   thea logs               follow what she is doing
-  thea update [version]   get a newer version; --check only looks, --now does not wait for a quiet moment
-  thea login              sign in to GitHub Copilot
-  thea azure              choose or create her voice model
-  thea backup list|restore
   thea uninstall          keeps what she knows; --purge deletes it
   thea version`;
 const [action = "help", ...args] = process.argv.slice(2);
 try {
-  if (action === "setup") await setup();
+  if (["start", "stop", "restart", "install"].includes(action) && !packaged) throw new Stop("This is her source code, not an installed Thea. See Developing in the docs.");
+  if (action === "start") await begin();
+  else if (action === "stop") { await stop(); say("Stopped. She will start again with the machine, or with: thea start"); }
+  else if (action === "restart") { if (!installed()) await firstStart(); else { await restart(); say(await healthy(release.version, 60) ? "Running." : "Not answering yet. Look at: thea logs"); } }
+  else if (action === "install") install();
   else if (action === "doctor") process.exitCode = await doctor() ? 0 : 1;
   else if (action === "status") await status();
-  else if (action === "start" || action === "stop" || action === "restart") { if (!packaged) throw new Stop("Only for an installed Thea. See site/docs/server.md."); await { start, stop, restart }[action](); if (action !== "stop") say(await healthy(release.version, 60) ? "Running." : "Not answering yet. Look at: thea logs"); }
+  else if (action === "configure") await configure(args);
   else if (action === "logs") process.exitCode = spawnSync("journalctl", ["--user", "-u", service, "-u", service + "-board", "-n", "100", ...(args.includes("--once") ? ["--no-pager"] : ["-f"])], { stdio: "inherit" }).status ?? 1;
   else if (action === "update") await update(args);
   else if (action === "activate") await activate(args);
-  else if (action === "login") { if (!login()) throw new Stop("Not signed in."); await chooseModels(); if (packaged && await health()) { await restart(); say("Signed in, and restarted her."); } }
-  else if (action === "azure") { const account = await azure(run); if (account.state !== "ok") throw new Stop(`${account.detail} ${account.fix}`); const found = await chooseVoice(true); if (found) { keepVoice(found); if (packaged && await health()) await restart(); say(`Using ${found.deployment} in ${found.account}. If the Mac app has its own Voice settings saved, change them there.`); } }
-  else if (action === "backup") { const { backupCommand } = await import("./restore.js"); await backupCommand(home, args); }
+  else if (action === "backup" && args[0] === "restore") await restore(args.slice(1).filter(arg => !arg.startsWith("--")));
+  else if (action === "backup" && args[0] === "now") { say("Backing up…"); await api("/api/backup/now", {}); say("Done."); }
+  else if (action === "backup" && args[0] === "list") { const { listBackups } = await import("./restore.js"); say((await listBackups(args[1] || await backupAccount())).join("\n") || "No backups yet."); }
+  else if (action === "backup") { say("Use: thea backup now, list, or restore KEY_FILE. To turn backups on: thea configure backups"); process.exitCode = 2; }
   else if (action === "uninstall") await uninstall(args);
   else if (action === "version" || action === "--version") say(release.version + (release.commit ? ` (${release.commit.slice(0, 7)})` : ""));
   else { say(HELP); if (!["help", "--help", "-h"].includes(action)) process.exitCode = 2; }

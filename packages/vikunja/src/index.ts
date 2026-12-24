@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { jobColumn, type Job, type BoardColumn } from "@thea/shared";
-export {initializeBoard,startVikunja} from "./setup.js";
+export {initializeBoard,moveBoard,startVikunja} from "./setup.js";
 export {webhookProxy} from "./proxy.js";
 export interface BoardTask {id:number;title:string;description:string;project_id:number;done:boolean;buckets?:{id:number;project_view_id:number}[];labels?:{id:number;title:string}[]}
 export interface Board {list():Promise<BoardTask[]>;create(job:Job):Promise<number>;sync(job:Job):Promise<void>;column(task:BoardTask):BoardColumn|undefined}

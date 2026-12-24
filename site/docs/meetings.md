@@ -34,7 +34,7 @@ Anyone else at your microphone counts as you too.
 ## Thea Camera
 
 A webcam you can choose in any app: you, with her in the room. Install it from the **Camera** page; the
-app must be in `/Applications` and [signed by an Apple Developer team](apps.md#building). Your real webcam
+app must be in `/Applications` and [signed by an Apple Developer team](development.md#building-the-apps). Your real webcam
 is on only while an app is using it, or while you ask to see yourself on the page.
 
 The page shows the picture others see. Click something, there or in the list beside it, to edit it; drag
@@ -71,7 +71,7 @@ with tick boxes, tables, bar charts, diagrams with icons, and simple pictures, a
 Its switch puts it in the picture: over the whole picture, behind your head; or on the wall as a real
 whiteboard. **While it is on, everyone in the call sees whatever is on it.**
 
-Icons are Lucide's, product logos (`logo:`), and any folder of SVG files you put in `.local/icons/NAME/`
+Icons are Lucide's, product logos (`logo:`), and any folder of SVG files you put in `~/.local/share/thea/.local/icons/NAME/`
 (`NAME:`). Microsoft's Azure icons work well there; their terms do not let us include them.
 
 ### Captions

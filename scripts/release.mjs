@@ -31,13 +31,13 @@ try {
   mkdirSync(source); const files = run(root, 'git', ['ls-files', '-z', ...(draft ? ['--cached', '--others', '--exclude-standard'] : [])]).split('\0').filter(name => name && existsSync(join(root, name)));
   for (const name of files) cpSync(join(root, name), join(source, name));
   console.log(`Building ${version}…`); yarn(['install', '--immutable']); yarn(['build']); yarn(['workspaces', 'focus', '--production', '@thea/server', '@thea/worker-extension']);
-  run(source, 'az', ['bicep', 'build', '--file', 'deploy/azure/voice.bicep', '--outfile', 'deploy/azure/voice.json']);
+  for (const name of ['voice', 'backup']) run(source, 'az', ['bicep', 'build', '--file', `deploy/azure/${name}.bicep`, '--outfile', `deploy/azure/${name}.json`]);
   const modules = join(source, 'node_modules');
   for (const name of readdirSync(modules, { recursive: true })) if (/\.(map|d\.[cm]?ts)$/.test(name) || /\/prebuilds\/(win32|darwin)-/.test(name)) rmSync(join(modules, name), { force: true, recursive: true });
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   for (const arch of only) {
     const name = `thea-server-${version}-linux-${arch}`, app = join(work, name), take = path => cpSync(join(source, path), join(app, path), { recursive: true, verbatimSymlinks: true });
-    mkdirSync(app); for (const path of ['LICENSE', 'node_modules', 'deploy/azure/voice.json', 'apps/server/assets']) take(path);
+    mkdirSync(app); for (const path of ['LICENSE', 'node_modules', 'deploy/azure/voice.json', 'deploy/azure/backup.json', 'apps/server/assets']) take(path);
     for (const part of ['apps/server', 'pi-extensions/worker', ...readdirSync(join(source, 'packages')).map(part => 'packages/' + part)]) { take(part + '/package.json'); if (part !== 'packages/tailnet') take(part + '/dist'); }
     run(join(source, 'packages/tailnet'), 'go', ['build', '-trimpath', '-ldflags=-s -w', '-o', join(app, 'packages/tailnet/dist/thea-tunnel'), './tunnel'], { CGO_ENABLED: '0', GOOS: 'linux', GOARCH: arch === 'x64' ? 'amd64' : arch });
     const node = `node-v${NODE}-linux-${arch}`; mkdirSync(join(app, 'node'));

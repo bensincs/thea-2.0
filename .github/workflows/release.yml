@@ -69,4 +69,5 @@ jobs:
           sudo loginctl enable-linger "$USER" && sleep 2; export XDG_RUNTIME_DIR=/run/user/$(id -u) THEA_YES=1 THEA_TAILSCALE=false
           mkdir ~/stand-in; printf '#!/bin/sh\ncase "$*" in "account show"*) echo "{}";; "account get-access-token"*) ;; *list*) echo "[]";; *) exit 1;; esac\n' > ~/stand-in/az; chmod 755 ~/stand-in/az; export PATH=$HOME/stand-in:$PATH
           curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh" | sh
+          ~/.local/bin/thea start
           [ "$(~/.local/bin/thea status | head -n 1)" = "Thea ${GITHUB_REF_NAME#v}: running" ]

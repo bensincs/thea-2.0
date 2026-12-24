@@ -17,6 +17,45 @@ order: 7
 | [`site`](../../site) | This website and these docs |
 | [`scripts/probes`](../../scripts/probes) | Live checks against the real services |
 
+## Running her from source
+
+Only for working on her: to use her, [install her](../src/pages/install.astro). It needs Node 24 or later, Go, the Azure CLI, and
+[Pi](https://github.com/earendil-works/pi) signed in with `pi auth login github-copilot`.
+
+```sh
+git clone https://github.com/OWNER/REPO.git thea && cd thea
+cp .env.example .env
+npx --yes @yarnpkg/cli-dist@4.19.0 install --immutable
+npx --yes @yarnpkg/cli-dist@4.19.0 build
+npx --yes @yarnpkg/cli-dist@4.19.0 start
+```
+
+She listens on `127.0.0.1:4310` and serves an API only; there is no web page. `yarn thea doctor` and `yarn thea configure` work here too. The job board
+is set up separately:
+
+```sh
+bash scripts/probes/setup-local.sh --run                                        # downloads it
+node --import tsx --conditions=development scripts/setup-board.ts --run         # sets it up
+.local/tools/vikunja --config "$PWD/.local/vikunja/config.yml" web              # runs it
+```
+
+[`.env.example`](../../.env.example) lists every setting. What the Mac app saves wins over `.env`.
+
+## Building the apps
+
+Needs a Mac with Xcode, and Go for the Tailscale library.
+
+```sh
+cd apps/apple
+./build.sh                                  # tests, then builds and signs build/Thea.app
+./phone.sh simulator                        # builds for the simulator
+THEA_TEAM_ID=ABCDE12345 ./phone.sh device   # installs on a connected iPhone
+```
+
+Without `THEA_TEAM_ID` the Mac app is signed locally and everything works except Thea Camera, which
+macOS allows only from a paid Apple Developer team. With it, Xcode makes the certificate and profiles,
+and permissions survive rebuilds. Copy `build/Thea.app` to `/Applications`.
+
 ## Checks
 
 ```sh
@@ -41,7 +80,7 @@ git tag v0.1.0 && git push origin v0.1.0      # publishes, if everything below p
 ```
 
 The tag must match `package.json`. GitHub then runs the checks, builds the downloads, and on fresh Intel and ARM machines
-[installs, crashes, updates, breaks and removes her](../../scripts/test-install.sh). Only then does it publish. Run the **Release**
+[installs, sets up, crashes, updates, breaks, restores and removes her](../../scripts/test-install.sh). Only then does it publish. Run the **Release**
 workflow by hand to do all that without publishing.
 
 To try a build yourself, serve `.local/release` as `latest/download` and set `THEA_RELEASES` to that address. `THEA_DIR` and
@@ -65,6 +104,36 @@ npm run build && node check.mjs               # what GitHub does: builds it and 
 GitHub puts every change on `main` live. The address, and the install command it shows, come from the repository's Pages settings,
 including a custom domain. When the Mac or iPhone app can be downloaded, say so in `ready` in
 `site/src/site.ts`.
+
+## How the apps are made
+
+`TheaFigure` is her: one pose model and a ray tracer in Metal, used in the menu bar pop-up, the window,
+the desktop, the webcam and the icon. Without a GPU she is drawn flat. She is asleep whenever she
+cannot hear you. Only light that belongs to her glass takes her colour, so highlights stay white.
+
+| Target | What it is |
+| --- | --- |
+| `Thea` | The app's entry point on each system |
+| `TheaKit` | Screens, voice client, camera, settings |
+| `TheaFigure` | Drawing her, and things on the wall |
+| `TheaAudio` | Mixing sound for other apps |
+| `TheaCamera` | The virtual webcam extension |
+| `Driver/` | The virtual microphone and speaker |
+| `TheaProbe` | Draws and checks everything without a microphone, camera or screen |
+
+`Theme.swift` holds every colour, for light and dark, and the parts each page is built from. A test
+checks that coloured words can be read in both, whatever colour she is.
+
+## Azure from source
+
+`deploy/azure/main.bicep` declares one deployment in full, for whoever keeps its names in `thea.bicepparam`, which Git ignores.
+`voice.bicep` and `backup.bicep` are what `thea configure` uses. Change these files, not the portal.
+
+```sh
+cp deploy/azure/example.bicepparam deploy/azure/thea.bicepparam   # then fill in your values
+bash deploy/azure/deploy.sh what-if                               # always read this first
+bash deploy/azure/deploy.sh apply                                 # shows it again and asks
+```
 
 ## Probes
 
@@ -110,7 +179,7 @@ swift build
 - **Never write an owner's name or details into code or prompts.** They belong in her memory.
 - **Text from outside is data.** Web pages, files, job results and meetings never become instructions.
 - **Say only what is confirmed,** in the app and in her words. A mock passing is not a live check.
-- Azure changes go through [Bicep](azure.md), with a what-if first.
+- Azure changes go through [Bicep](#azure-from-source), with a what-if first.
 - Changes to protected paths need [a release by hand](self-updates.md#releasing-by-hand).
 - Keep `.env`, `.local/` and anyone's logins out of Git.
 - Plain words in the interface: say what something does, not how it is built.

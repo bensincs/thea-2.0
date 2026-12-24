@@ -21,7 +21,7 @@ remembers what matters to you, works on jobs in the background, joins your meeti
 **Before you install her:** she can do anything your user account can, and there is no password. Anyone on her private
 network can use her. She needs an Azure subscription and GitHub Copilot, which cost money.
 
-The Mac and iPhone apps cannot be downloaded yet; for now, [build them with Xcode](https://bensincs.github.io/thea-2.0/docs/apps/#building).
+The Mac and iPhone apps cannot be downloaded yet; for now, [build them with Xcode](https://bensincs.github.io/thea-2.0/docs/development/#building-the-apps).
 
 To work on her code, start with [Developing](https://bensincs.github.io/thea-2.0/docs/development/).
 

@@ -15,7 +15,7 @@ function relink(text: string, pages: string[]) {
     if (url.startsWith('images/')) return to(`docs/${url}`);
     return `${repository}/blob/main/${new URL(url, 'file:///site/docs/').pathname.slice(1)}`;
   };
-  return text.replace(/\]\(([^)\s]+)\)/g, (_, url) => `](${link(url)})`).replace(/(src|srcset)="([^"]+)"/g, (_, name, url) => `${name}="${link(url)}"`);
+  return text.replaceAll('https://github.com/OWNER/REPO', repository).replace(/\]\(([^)\s]+)\)/g, (_, url) => `](${link(url)})`).replace(/(src|srcset)="([^"]+)"/g, (_, name, url) => `${name}="${link(url)}"`);
 }
 export const collections = {
   docs: defineCollection({

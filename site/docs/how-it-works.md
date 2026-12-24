@@ -127,6 +127,6 @@ with a real shell. Treat access to her as access to that account.
 
 ## What is stored
 
-Everything is under `.local/` on the server, readable only by its user: `thea.db` (conversations,
+Everything is in [her folder](server.md#where-things-are) on the server, readable only by its user: `thea.db` (conversations,
 memories, jobs, settings), `brain/` (her working conversation), `whatsapp/` and `tailscale/` (their
 logins), `vikunja/` (the board) and `releases/`. Logs leave out what was said.

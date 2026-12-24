@@ -23,6 +23,7 @@ export function foreign(): string | undefined {
   for (const name of [service + ".service", service + "-board.service"]) { const file = join(folder(), name); if (existsSync(file) && !readFileSync(file, "utf8").startsWith(MARK)) return file; }
   return undefined;
 }
+export const installed = () => existsSync(join(folder(), service + ".service")) && !foreign();
 export async function systemctl(...args: string[]) { return run("systemctl", "--user", ...args); }
 async function must(...args: string[]) { if (!(await systemctl(...args)).ok) throw new Error(`systemctl --user ${args.join(" ")} failed. Look at: thea logs`); }
 export async function writeUnits(dir: string) {

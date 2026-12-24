@@ -1,4 +1,4 @@
-// What `thea azure` creates for a new owner: one Foundry resource, one voice model, and their access to it.
+// What `thea configure azure` creates for a new owner: one Foundry resource, one voice model, and their access to it.
 targetScope = 'resourceGroup'
 
 @minLength(2)
@@ -44,3 +44,5 @@ resource access 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role
     principalType: 'User'
   }
 }]
+
+output deployment string = live.name

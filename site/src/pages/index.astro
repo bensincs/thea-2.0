@@ -16,7 +16,7 @@ const more = [
       <h1><span>Say it out loud.</span> <span>Thea gets it done.</span></h1>
       <p class="lead">She is a voice assistant for your Mac and iPhone, with a real computer behind her. She writes files, runs commands, looks things up and finishes jobs while you do something else.</p>
       <Command code={command} />
-      <p class="under">For a Linux machine that stays on. It checks everything before it changes anything. <a href={to('install/')}>What you need</a></p>
+      <p class="under">For a Linux machine that stays on. Then <code>thea start</code> sets her up. <a href={to('install/')}>What you need</a></p>
     </div>
     <div class="her"><Clip name="thea" label="Thea, a small glass head floating above a round glass body, looking around" width={720} height={800} eager /></div>
   </section>
@@ -70,7 +70,7 @@ const more = [
   <section class="wrap end">
     <div class="face"><Clip name="colours" label="Thea changing colour" width={560} height={560} /></div>
     <h2>Set her up this afternoon</h2>
-    <p>One command does most of it, and tells you how to fix anything that is missing.</p>
+    <p>Download her, run <code>thea start</code>, and she asks for what she needs.</p>
     <a class="button" href={to('install/')}>Install Thea</a>
   </section>
 </Page>
@@ -79,6 +79,7 @@ const more = [
   h1 { font-size: clamp(2.6rem, 6.2vw, 4.5rem); letter-spacing: -0.035em; line-height: 1.02; }
   h1 span { display: inline-block; }
   .lead { margin: 24px 0 32px; max-width: 34em; font-size: clamp(1.08rem, 1.6vw, 1.22rem); color: var(--soft); }
+  .under code, .end code { color: var(--text); }
   .under { margin-top: 14px; font-size: 0.93rem; color: var(--soft); }
   /* Her film has its own violet light, so its edges melt into the page. */
   .her :global(video) { mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); -webkit-mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); }

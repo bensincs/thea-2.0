@@ -23,31 +23,31 @@ const needs = [
 
     <ol>
       <li>
+        <h2>Download her</h2>
+        <p>On the Linux machine, as yourself, not as root. This only downloads her and adds the <code>thea</code> command. You can <a href={installer}>read the script</a> first.</p>
+        <Command code={command} />
+      </li>
+      <li>
         <h2>Sign in to Azure</h2>
-        <p>On the server, install the <a href="https://aka.ms/install-azure-cli">Azure CLI</a>, then sign in. The installer stops if you skip this.</p>
+        <p>Install the <a href="https://aka.ms/install-azure-cli">Azure CLI</a> on the same machine, then sign in. She uses your sign-in, and will not set herself up without it.</p>
         <Command code="az login" />
       </li>
       <li>
-        <h2>Install her server</h2>
-        <p>Run this as yourself, not as root: she works with your account’s files and logins.</p>
-        <Command code={command} />
-        <p>It checks the machine first and changes nothing if something is missing. Then it sets up her voice, signs you in to GitHub Copilot and starts her. You can <a href={installer}>read the script</a> before you run it.</p>
-      </li>
-      <li>
-        <h2>Put her on your network</h2>
-        <p>The installer shows a Tailscale link. Open it and sign in. Then, in Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>.</p>
-        <p>Turn off key expiry for the machine called <strong>thea</strong> too, or she drops off your network after 180 days.</p>
+        <h2>Start her</h2>
+        <p>The first time, she sets herself up. She finds or creates her voice in Azure, signs you in to GitHub Copilot, and asks before anything costs money.</p>
+        <Command code="thea start" />
+        <p>Then she shows a Tailscale link. Open it and sign in. In Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>. Turn off key expiry for the machine called <strong>thea</strong> too, or she drops off your network after 180 days.</p>
       </li>
       <li>
         <h2>Get the apps</h2>
         <div class="apps">
           <div>
             <h3>Mac</h3>
-            {ready.mac ? <><p>Open it, sign in to the same Tailscale network, and press Talk.</p><a class="button" href={`${downloads}/download/Thea.dmg`}>Download for Mac</a></> : <><p class="soon">Not ready to download yet</p><p>With Xcode, you can <a href={to('docs/apps/#building')}>build it yourself</a>.</p></>}
+            {ready.mac ? <><p>Open it, sign in to the same Tailscale network, and press Talk.</p><a class="button" href={`${downloads}/download/Thea.dmg`}>Download for Mac</a></> : <><p class="soon">Not ready to download yet</p><p>With Xcode, you can <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
           </div>
           <div>
             <h3>iPhone and iPad</h3>
-            {ready.phone ? <p>Join through TestFlight, then sign in to the same Tailscale network.</p> : <><p class="soon">Not ready to download yet</p><p>With Xcode and an Apple Developer account, you can <a href={to('docs/apps/#building')}>build it yourself</a>.</p></>}
+            {ready.phone ? <p>Join through TestFlight, then sign in to the same Tailscale network.</p> : <><p class="soon">Not ready to download yet</p><p>With Xcode and an Apple Developer account, you can <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
           </div>
         </div>
       </li>
@@ -60,7 +60,7 @@ const needs = [
 
     <section class="next">
       <h2>Later</h2>
-      <p><code>thea update</code> gets the newest version, and puts the old one back if it does not start. <code>thea uninstall</code> removes her but keeps what she knows. Everything else is in <a href={to('docs/server/')}>Her server</a>.</p>
+      <p><code>thea configure</code> changes what she uses. <code>thea update</code> gets the newest version, and puts the old one back if it does not start. <code>thea uninstall</code> removes her but keeps what she knows. Everything else is in <a href={to('docs/server/')}>Her server</a>.</p>
       <p>To run long jobs in the background, she also needs <a href={to('docs/server/#workers')}>Rex</a>. Without it, jobs wait.</p>
     </section>
   </article>
@@ -77,6 +77,7 @@ const needs = [
   li::after { content: ''; position: absolute; left: 17.5px; top: 44px; bottom: 14px; width: 1px; background: var(--line); } li:last-child::after { display: none; }
   li p { margin: 10px 0 16px; color: var(--soft); } li p strong { color: var(--text); font-weight: 600; } li p:last-child { margin-bottom: 0; } li :global(.command) + p { margin-top: 16px; }
   .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px; margin-top: 18px; } .apps p { margin: 6px 0; } .apps .soon { color: var(--text); } .apps .button { margin-top: 10px; }
+  li p code { color: var(--text); font-size: 0.92em; }
   .next { margin-top: 0; padding-top: 36px; border-top: 1px solid var(--line); } .next p { margin-top: 12px; color: var(--soft); } .next code { color: var(--text); font-size: 0.92em; }
   @media (max-width: 620px) { dl div { grid-template-columns: 1fr; } li { padding-left: 0; } li::before { position: static; margin-bottom: 12px; } li::after { display: none; } }
 </style>

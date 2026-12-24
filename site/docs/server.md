@@ -8,54 +8,63 @@ To install her, follow [Install](../src/pages/install.astro). This page is about
 
 ## Day to day
 
-She starts with the machine, and comes back by herself after a crash.
+She comes with a command, `thea`, for looking after her on the server. She starts with the machine, and comes back by
+herself after a crash.
 
-| Command | |
+| Command | What it does |
 | --- | --- |
+| `thea start` | Sets her up the first time, then starts her |
+| `thea stop`, `thea restart` | Stops her, or starts her again |
+| `thea status` | Is she running, and where |
 | `thea doctor` | Checks everything, and says how to fix what is wrong |
-| `thea status`, `thea logs` | Is she running, and what is she doing |
-| `thea start`, `stop`, `restart` | |
+| `thea configure` | [Changes what she uses](#configuring-her) |
 | `thea update` | Gets a newer version. `--check` only looks. |
-| `thea login`, `thea azure` | Sign in to GitHub Copilot, or choose her voice model |
-| `thea backup` | [Restore a backup](#backups) |
-| `thea uninstall` | Keeps what she knows. `--purge` deletes it. |
+| `thea backup` | [Makes, lists or puts back a backup](#backups) |
+| `thea logs` | Follows what she is doing |
+| `thea uninstall` | Removes her and keeps what she knows. `--purge` deletes that too. |
 
 **Only a full disk, a taken port or a broken setting stops her.** Anything else that is missing switches off that part
-alone: without Azure there is no voice, without Rex jobs wait on the board. Azure sign-in is required to install,
+alone: without Azure there is no voice, without Rex jobs wait on the board. Setting her up needs an Azure sign-in,
 but if it runs out later she keeps working on WhatsApp and jobs.
 
 An update waits until nobody is talking to her, copies her database, and switches. If the new version does not
 start within a minute, the old version and that copy come back.
 
-Everything is in `~/.local/share/thea`: `.env` for settings, `.local` for what she knows, `versions` for the program.
+## Configuring her
 
-## From source
+`thea configure` shows what she uses now. Name one to change it.
 
-Most people do not need this. It needs Node 24 or later, Go, the Azure CLI, and [Pi](https://github.com/earendil-works/pi) signed in with
-`pi auth login github-copilot`. This is also the only way to let her [change her own code](self-updates.md).
+| Command | What it does |
+| --- | --- |
+| `thea configure azure` | Picks a voice model you have, or creates one. [What it creates](azure.md) |
+| `thea configure copilot` | Signs in to GitHub Copilot, which she thinks with |
+| `thea configure backups` | Creates private storage and turns on nightly backups |
+| `thea configure tailscale off` | Keeps her to this machine only; `on` lets your devices reach her |
+| `thea configure name NAME` | Her name on your Tailscale network |
+| `thea configure folder PATH` | The folder she works from. Yours, to begin with. |
+| `thea configure tools off` | Stops her using the MCP servers you set up in Pi |
+| `thea configure port NUMBER` | Her port on this machine |
 
-```sh
-cp .env.example .env
-npx --yes @yarnpkg/cli-dist@4.19.0 install --immutable
-npx --yes @yarnpkg/cli-dist@4.19.0 build
-npx --yes @yarnpkg/cli-dist@4.19.0 start
-```
+Everything else is in the Mac app, on the page it belongs to. **Server** has her voice, brain, workers and backups. Changes
+there need no restart, and are saved only once they work:
 
-She listens on `127.0.0.1:4310` and serves an API only; there is no web page. `.env` gives the
-starting values. Everything in [Settings](#settings) can be set later from the Mac app.
+| Setting | Takes effect |
+| --- | --- |
+| Voice: address, model, Azure sign-in, hanging up after silence | Next call |
+| Brain: model and thinking | At once; the conversation continues |
+| Workers: on or off, model, thinking, how many at once (1 to 4) | New jobs |
+| Following up by herself, and how often | At once |
 
 ## Voice: Microsoft Foundry
 
-`thea azure` finds or creates this for you. By hand: create a Foundry resource with a `gpt-live-1.2`
-deployment ([Bicep](azure.md)), then put its address on the app's **Server** page, or in `.env` as `THEA_FOUNDRY_ENDPOINT`. Sign-in is by your
-Azure identity, never a key. `THEA_AZURE_CREDENTIAL` is `azure-cli` for your own login or
-`managed-identity` for a service. Calls are billed by Azure.
+Her voice is a `gpt-live-1.2` model in your own Azure subscription. `thea configure azure` finds one or creates it. Sign-in is
+by your Azure identity, never a key, and Azure charges you for calls.
 
 ## Reaching her: Tailscale
 
 The server and both apps contain Tailscale themselves, so the machines they run on do not need it.
 
-1. Start the server. It prints a sign-in link once. (Or set `THEA_TAILSCALE_AUTHKEY` for one start.)
+1. `thea start` shows a sign-in link the first time. `thea status` shows it again.
 2. In your Tailscale admin console, turn on **MagicDNS** and **HTTPS certificates**.
 3. In each app, sign in to the same network. She is found for you.
 4. In the admin console, **turn off key expiry** for `thea`. Otherwise she drops off the network
@@ -66,19 +75,10 @@ address instead, type it on the Server page; plain `http` is accepted only for t
 
 ## Workers
 
-Workers are Pi sessions in Rex, a terminal multiplexer, so you can watch or join
-one. With Rex running, they start by themselves. `THEA_WORKERS_ENABLED=false` turns them off.
+Workers do longer jobs in the background. They are Pi sessions in [Rex](https://superlogical.com), a terminal multiplexer, so you can
+watch or join one. With Rex running, they start by themselves. Turn them off in the Mac app, under **Server**.
 
-The job board is [Vikunja](https://vikunja.io), running privately beside her. The installer sets it up. From source:
-
-```sh
-bash scripts/probes/setup-local.sh --run                                        # downloads it
-node --import tsx --conditions=development scripts/setup-board.ts --run         # sets it up
-.local/tools/vikunja --config "$PWD/.local/vikunja/config.yml" web              # runs it
-```
-
-It listens on this machine only. Boards made before version 0.1.0 have a token that lasts 90 days.
-`THEA_VIKUNJA_CONFIG=off` turns the board off.
+Jobs are cards on a private board, [Vikunja](https://vikunja.io), which comes with her and listens on this machine only.
 
 ## WhatsApp
 
@@ -92,51 +92,33 @@ Use a spare number: the connection is unofficial, and WhatsApp may restrict it.
 added, only the linked phone's own *Message yourself* chat works. Do not link two assistants to one
 number: both would answer.
 
-## Settings
-
-On the app's **Server** page. Changes need no restart, are kept in the database, and are saved only
-once they work. Saved values win over `.env`.
-
-| Setting | Starts from | Takes effect |
-| --- | --- | --- |
-| Foundry address | `THEA_FOUNDRY_ENDPOINT` | Next call |
-| Voice model | `THEA_LIVE_DEPLOYMENT` | Next call |
-| Azure sign-in | `THEA_AZURE_CREDENTIAL` | Next call |
-| Hang up after silence (1 to 30 minutes) | `THEA_VOICE_IDLE_MS` | Next call |
-| Brain model and thinking | `THEA_BRAIN_MODEL`, `THEA_BRAIN_THINKING` | At once; the conversation continues |
-| Workers on or off, model, thinking | `THEA_WORKERS_ENABLED`, `THEA_WORKER_MODEL`, `THEA_WORKER_THINKING` | New jobs |
-| Workers at once (1 to 4) | `THEA_WORKER_LIMIT` | New jobs |
-| Following up by herself, and how often | `THEA_AUTONOMY_ENABLED`, `THEA_AUTONOMY_MAX_RUNS_PER_HOUR` | At once |
-
-These stay in `.env` and need a restart:
-
-| Variable | For |
-| --- | --- |
-| `THEA_PORT`, `THEA_DB_PATH`, `THEA_BRAIN_SESSION_DIR` | Where she listens and keeps things |
-| `THEA_TAILSCALE`, `THEA_TAILSCALE_NAME` | Built-in Tailscale, and her name on it |
-| `THEA_BRAIN_CWD` | The folder her brain works from |
-| `THEA_BRAIN_MCP` | Your configured MCP servers, on by default |
-| `THEA_BRAIN_TERMINAL` | The live view of her brain in the terminal |
-| `THEA_REPOS` | Short names for folders, as JSON: `{"site": "/home/me/site"}` |
-| `THEA_RELEASES_ENABLED` | Letting her [change her own code](self-updates.md), off by default |
-
 ## Backups
 
 Every night after three, her database, settings, brain and job board are encrypted on the server with
 [age](https://age-encryption.org), then sent to Azure storage. Only your recovery key opens them, and
 the server never keeps it. They expire after 30 days. If three in a row fail, she tells you on WhatsApp.
 
-1. Create the storage: `deploy/azure/deploy.sh apply` ([more](azure.md)). The server must be able to
-   reach it over the network.
-2. On the **Server** page, enter the storage account name and choose **Set up**. She makes a key, a
-   first backup and a test restore. **The key is shown once.** Nothing is saved unless all of it works.
-
-To restore on a new machine, sign in to Azure and put the key in a file:
-
 ```sh
+thea configure backups                  # creates the storage, makes a first backup, and tries restoring it
 thea backup list
-thea backup restore KEY_FILE EMPTY_FOLDER latest STORAGE_ACCOUNT
+thea backup restore KEY_FILE            # the latest; add a name from the list for another
 ```
 
-With Thea stopped, move `thea/thea.db`, `thea/brain` and `thea/vikunja` into `.local/`, and `thea/env`
-to `.env`. Her WhatsApp and Tailscale logins are not in backups: sign in to those again.
+**Your recovery key is shown once.** Keep it away from the server. To restore, put it in a file. What she knew before
+is kept in a folder beside the restored copy, until you delete it.
+
+On a new machine, [install her](../src/pages/install.astro), run `az login`, then restore with the storage account's name at the end:
+`thea backup restore KEY_FILE latest STORAGE_ACCOUNT`. Her WhatsApp and Tailscale sign-ins are not in backups, so
+sign in to those again.
+
+The server must be able to reach the storage over the network. Some companies block that.
+
+## Where things are
+
+Everything is in `~/.local/share/thea`:
+
+| | |
+| --- | --- |
+| `.local` | What she knows: conversations, memories, jobs and sign-ins |
+| `.env` | Settings for the server itself. `thea configure` changes it for you. |
+| `versions` | The program: the version in use and the one before |

@@ -70,3 +70,9 @@ export async function initializeBoard(options:{binary:string;dir:string;port:num
   await writeFile(file,JSON.stringify(config,null,2)+"\n",{mode:0o600});return config;
  }finally{await running.stop();}
 }
+/** The board's settings hold full paths, so they are corrected when its folder came from another machine. */
+export async function moveBoard(dir:string){
+ const file=join(resolve(dir),"config.yml");if(!existsSync(file))return;
+ const config=JSON.parse(await readFile(file,"utf8"));config.service.rootpath=resolve(dir);config.database.path=join(resolve(dir),"vikunja.db");config.files.basepath=join(resolve(dir),"files");
+ await writeFile(file,JSON.stringify(config),{mode:0o600});
+}

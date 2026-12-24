@@ -24,7 +24,7 @@ export async function azure(run: Run): Promise<Check> {
 export async function models(run: Run): Promise<Check> {
   const base = { id: "models", name: "GitHub Copilot" }, found = await run(pi(), "auth", "check", "--provider", "github-copilot");
   if (found.missing) return { ...base, state: "off", detail: "Pi is not installed.", fix: "Install Pi, then run: pi auth login github-copilot" };
-  return found.ok ? { ...base, state: "ok", detail: "Signed in" } : { ...base, state: "off", detail: "Not signed in, so she cannot think or act.", fix: "Run: thea login" };
+  return found.ok ? { ...base, state: "ok", detail: "Signed in" } : { ...base, state: "off", detail: "Not signed in, so she cannot think or act.", fix: "Run: thea configure copilot" };
 }
 export async function workers(run: Run): Promise<Check> {
   const base = { id: "workers", name: "Background workers" }, rex = await run("rex", "--autostart=false", "ls", "--json");
@@ -33,9 +33,9 @@ export async function workers(run: Run): Promise<Check> {
 }
 export async function voice(now: { endpoint: string; model: string; signIn: string }, ask = checkFoundry): Promise<Check> {
   const base = { id: "voice", name: "Voice" };
-  if (!now.endpoint || !now.model) return { ...base, state: "off", detail: "No voice model is chosen.", fix: "Run: thea azure" };
+  if (!now.endpoint || !now.model) return { ...base, state: "off", detail: "No voice model is chosen.", fix: "Run: thea configure azure" };
   try { await ask(now.endpoint, now.model, now.signIn); return { ...base, state: "ok", detail: `${now.model} at ${new URL(now.endpoint).hostname}` }; }
-  catch (error) { return { ...base, state: "off", detail: error instanceof Error ? error.message : "Voice did not answer.", fix: "Check the Voice settings in the Mac app, or run: thea azure" }; }
+  catch (error) { return { ...base, state: "off", detail: error instanceof Error ? error.message : "Voice did not answer.", fix: "Check the Voice settings in the Mac app, or run: thea configure azure" }; }
 }
 export async function git(run: Run): Promise<Check> {
   const base = { id: "git", name: "Git" };
@@ -54,12 +54,12 @@ export function live(health: Health | undefined, start = "thea start"): Check[] 
     { id: "server", name: "Server", state: "ok", detail: `Running${health.version ? " version " + health.version : ""}` },
     brain === "error" ? { id: "brain", name: "Brain", state: "off", detail: mind?.message || "It could not start.", fix: "Fix the sign-in or model above, then run: thea restart" }
       : brain === "setup" ? { id: "brain", name: "Brain", state: "off", detail: "No model is chosen.", fix: "Choose one in the Mac app, under Server" } : { id: "brain", name: "Brain", state: "ok", detail: "Ready" },
-    health.board?.configured && !health.board.error ? { id: "board", name: "Job board", state: "ok", detail: "Connected" } : { id: "board", name: "Job board", state: "off", detail: health.board?.error || "Not set up.", fix: "Run: thea setup" },
+    health.board?.configured && !health.board.error ? { id: "board", name: "Job board", state: "ok", detail: "Connected" } : { id: "board", name: "Job board", state: "off", detail: health.board?.error || "Not answering.", fix: "Run: thea restart, then thea logs" },
     net?.state === "running" ? { id: "network", name: "Tailscale", state: "ok", detail: "https://" + net.address }
       : { id: "network", name: "Tailscale", state: "off", ...({
         signin: { detail: "Waiting for you to sign in.", fix: "Run: thea status" }, approval: { detail: "This machine is waiting for approval.", fix: "Approve it in the Tailscale admin console" },
         https: { detail: "HTTPS certificates or MagicDNS are off.", fix: "Turn both on in the Tailscale admin console, under DNS" }, starting: { detail: "Still connecting.", fix: "Wait a moment, then run: thea doctor" },
-      }[net?.state || ""] || { detail: "Off, so only this machine can reach her.", fix: "Set THEA_TAILSCALE=true in .env, then run: thea restart" }) },
+      }[net?.state || ""] || { detail: "Off, so only this machine can reach her.", fix: "Run: thea configure tailscale on" }) },
   ];
 }
 export async function checks(options: { home: string; voice: { endpoint: string; model: string; signIn: string }; health?: Health; run?: Run; start?: string }): Promise<Check[]> {
