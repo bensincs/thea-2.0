@@ -1,20 +1,21 @@
 ---
 import { getCollection, render } from 'astro:content';
 import Page from '../../layouts/Page.astro';
-import { docs, repository, to } from '../../site';
+import { repository, to } from '../../site';
 export const getStaticPaths = async () => (await getCollection('docs')).map(entry => ({ params: { page: entry.id }, props: { entry } }));
-const { entry } = Astro.props, { Content, headings } = await render(entry), names = Object.entries(docs), at = names.findIndex(([id]) => id === entry.id), next = names[at + 1];
+const { entry } = Astro.props, { Content, headings } = await render(entry), pages = (await getCollection('docs')).sort((a, b) => a.data.order - b.data.order), next = pages[pages.findIndex(page => page.id === entry.id) + 1];
 const parts = headings.filter(heading => heading.depth === 2);
 ---
-<Page title={`${entry.data.title} · Thea`} about={docs[entry.id]!.about}>
+<Page title={`${entry.data.title} · Thea`} about={entry.data.about}>
   <div class="wrap frame">
     <nav aria-label="Docs">
-      {names.map(([id, { name }]) => <><a href={to(`docs/${id}/`)} aria-current={id === entry.id ? 'page' : undefined}>{name}</a>{id === entry.id && parts.length > 1 && <ul>{parts.map(part => <li><a href={`#${part.slug}`}>{part.text}</a></li>)}</ul>}</>)}
+      <a href={to('install/')}>Install</a>
+      {pages.map(({ id, data }) => <><a href={to(`docs/${id}/`)} aria-current={id === entry.id ? 'page' : undefined}>{data.title}</a>{id === entry.id && parts.length > 1 && <ul>{parts.map(part => <li><a href={`#${part.slug}`}>{part.text}</a></li>)}</ul>}</>)}
     </nav>
     <article>
       <h1>{entry.data.title}</h1>
       <Content />
-      <p class="after">{next && <a href={to(`docs/${next[0]}/`)}>Next: {next[1].name}</a>}<a href={`${repository}/edit/main/docs/${entry.id}.md`}>Improve this page</a></p>
+      <p class="after">{next && <a href={to(`docs/${next.id}/`)}>Next: {next.data.title}</a>}<a href={`${repository}/edit/main/site/docs/${entry.id}.md`}>Improve this page</a></p>
     </article>
   </div>
 </Page>

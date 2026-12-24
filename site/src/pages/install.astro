@@ -36,6 +36,7 @@ const needs = [
       <li>
         <h2>Put her on your network</h2>
         <p>The installer shows a Tailscale link. Open it and sign in. Then, in Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>.</p>
+        <p>Turn off key expiry for the machine called <strong>thea</strong> too, or she drops off your network after 180 days.</p>
       </li>
       <li>
         <h2>Get the apps</h2>
@@ -59,8 +60,8 @@ const needs = [
 
     <section class="next">
       <h2>Later</h2>
-      <p><code>thea update</code> gets the newest version, and puts the old one back if it does not start. <code>thea uninstall</code> removes her but keeps what she knows. Everything else is in <a href={to('docs/setup/')}>Set her up</a>.</p>
-      <p>To run long jobs in the background, she also needs <a href={to('docs/setup/#workers')}>Rex</a>. Without it, jobs wait.</p>
+      <p><code>thea update</code> gets the newest version, and puts the old one back if it does not start. <code>thea uninstall</code> removes her but keeps what she knows. Everything else is in <a href={to('docs/server/')}>Her server</a>.</p>
+      <p>To run long jobs in the background, she also needs <a href={to('docs/server/#workers')}>Rex</a>. Without it, jobs wait.</p>
     </section>
   </article>
 </Page>

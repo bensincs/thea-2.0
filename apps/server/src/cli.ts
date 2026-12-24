@@ -92,7 +92,7 @@ async function healthy(version: string, seconds: number) {
 }
 
 async function setup() {
-  if (!packaged) throw new Stop("This is a source checkout. See docs/setup.md, or use the installer.");
+  if (!packaged) throw new Stop("This is a source checkout. See site/docs/server.md, or use the installer.");
   if (process.getuid?.() === 0) throw new Stop("Run this as yourself, not as root: she works with your account's files and logins.");
   const other = foreign(); if (other) throw new Stop(`${other} belongs to something else. Remove it, or set THEA_SERVICE to another name.`);
   const account = await azure(run); if (account.state !== "ok") throw new Stop(`${account.detail} ${account.fix}`);
@@ -135,7 +135,7 @@ async function latest(version?: string) {
   const found = pick(await response.text()); if (!found) throw new Stop(`There is no download for this kind of machine (linux ${process.arch}).`); return { ...found, from };
 }
 async function update(args: string[]) {
-  if (!packaged) throw new Stop("This is a source checkout. Update it with Git; see docs/self-updates.md.");
+  if (!packaged) throw new Stop("This is a source checkout. Update it with Git; see site/docs/self-updates.md.");
   const wanted = args.find(arg => !arg.startsWith("--")), found = await latest(wanted);
   if (found.version === release.version) { say(`Thea ${release.version} is ${wanted ? "already installed" : "the latest version"}.`); return; }
   if (!newer(found.version, release.version)) throw new Stop(`${found.version} is older than ${release.version}. Going back could lose data, so it is not supported.`);
@@ -201,7 +201,7 @@ try {
   if (action === "setup") await setup();
   else if (action === "doctor") process.exitCode = await doctor() ? 0 : 1;
   else if (action === "status") await status();
-  else if (action === "start" || action === "stop" || action === "restart") { if (!packaged) throw new Stop("Only for an installed Thea. See docs/setup.md."); await { start, stop, restart }[action](); if (action !== "stop") say(await healthy(release.version, 60) ? "Running." : "Not answering yet. Look at: thea logs"); }
+  else if (action === "start" || action === "stop" || action === "restart") { if (!packaged) throw new Stop("Only for an installed Thea. See site/docs/server.md."); await { start, stop, restart }[action](); if (action !== "stop") say(await healthy(release.version, 60) ? "Running." : "Not answering yet. Look at: thea logs"); }
   else if (action === "logs") process.exitCode = spawnSync("journalctl", ["--user", "-u", service, "-u", service + "-board", "-n", "100", ...(args.includes("--once") ? ["--no-pager"] : ["-f"])], { stdio: "inherit" }).status ?? 1;
   else if (action === "update") await update(args);
   else if (action === "activate") await activate(args);

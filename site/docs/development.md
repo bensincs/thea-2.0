@@ -1,4 +1,21 @@
-# Developing
+---
+title: Developing
+about: Checks, live probes and releases.
+order: 7
+---
+
+## Where things are
+
+| Folder | What is there |
+| --- | --- |
+| [`apps/server`](../../apps/server) | The API: voice sessions, events, settings, whiteboard, and the `thea` command |
+| [`apps/apple`](../../apps/apple) | One Swift package for the Mac, iPhone and iPad apps |
+| [`packages`](../../packages) | The server's parts: voice, brain, tools, jobs, WhatsApp, backups and more |
+| [`pi-extensions/worker`](../../pi-extensions/worker) | How a worker reports back |
+| [`supervisor`](../../supervisor) | Tests, releases and rolls back the changes she makes to herself |
+| [`deploy`](../../deploy) | The installer, and everything in Azure |
+| [`site`](../../site) | This website and these docs |
+| [`scripts/probes`](../../scripts/probes) | Live checks against the real services |
 
 ## Checks
 
@@ -24,7 +41,7 @@ git tag v0.1.0 && git push origin v0.1.0      # publishes, if everything below p
 ```
 
 The tag must match `package.json`. GitHub then runs the checks, builds the downloads, and on fresh Intel and ARM machines
-[installs, crashes, updates, breaks and removes her](../scripts/test-install.sh). Only then does it publish. Run the **Release**
+[installs, crashes, updates, breaks and removes her](../../scripts/test-install.sh). Only then does it publish. Run the **Release**
 workflow by hand to do all that without publishing.
 
 To try a build yourself, serve `.local/release` as `latest/download` and set `THEA_RELEASES` to that address. `THEA_DIR` and
@@ -35,8 +52,9 @@ only add: an update that fails goes back to the copy made just before it.
 
 ## The website
 
-`site/` is a small [Astro](https://astro.build) site with its own packages, apart from the server's. Its docs pages are the files in
-this folder, and it serves the installer, so there is one copy of each. A new page here must be listed in `site/src/site.ts`.
+`site/` is an [Astro](https://astro.build) site with its own packages, apart from the server's. These docs live only there, as Markdown in
+`site/docs`, and it serves the installer from `deploy/`. The lines at the top of a docs page give its name and place in the menu. Install steps
+belong on the Install page, and nowhere else.
 
 ```sh
 cd site && npm ci
@@ -44,8 +62,8 @@ npm run dev                                   # http://localhost:4321
 npm run build && node check.mjs               # what GitHub does: builds it and checks every link
 ```
 
-GitHub publishes it on Pages once the repository is public: choose **Settings → Pages → Source: GitHub Actions** once. The address, and
-the install command it shows, come from there, including a custom domain. When the Mac or iPhone app can be downloaded, say so in `ready` in
+GitHub puts every change on `main` live. The address, and the install command it shows, come from the repository's Pages settings,
+including a custom domain. When the Mac or iPhone app can be downloaded, say so in `ready` in
 `site/src/site.ts`.
 
 ## Probes
@@ -83,9 +101,9 @@ swift build
 
 `live` and `route` make real, paid calls; `route` and `soak` need BlackHole 2ch and 16ch installed.
 
-[`docs/evidence`](evidence) has sanitised results from past live checks.
+[`scripts/probes/evidence`](../../scripts/probes/evidence) has sanitised results from past live checks.
 
-[`demos`](../demos) has the script and film set for the walkthrough video.
+[`demos`](../../demos) has the script and film set for the walkthrough video.
 
 ## Conventions
 
@@ -101,4 +119,4 @@ swift build
 
 - Restarting the Rex server while workers are running
 - `deploy/compose.yml`, the Docker way to run the job board
-- Reboots: nothing starts her again after the machine restarts
+- Starting again after a reboot when run from source. The installed server does.

@@ -1,4 +1,8 @@
-# Changing herself
+---
+title: Changing herself
+about: How Thea can change her own code, and what stops a bad change.
+order: 5
+---
 
 **Off by default.** To allow it, set `THEA_RELEASES_ENABLED=true` in `.env` and run her
 [under the supervisor](#running-under-the-supervisor).

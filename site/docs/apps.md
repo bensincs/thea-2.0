@@ -1,4 +1,8 @@
-# The apps
+---
+title: The apps
+about: What each page of the Mac app is for, and the iPhone app.
+order: 3
+---
 
 One Swift package in `apps/apple` makes the Mac, iPhone and iPad apps. They hold no secrets and no
 history of their own: everything comes from her server.
@@ -20,7 +24,7 @@ window has the rest.
 | **WhatsApp** | Pairing, and who may message her |
 | **Sound** | Her microphone and speaker, Meeting mode, using her in other apps, shortcuts |
 | **Camera** | [Thea Camera](meetings.md#thea-camera) |
-| **Server** | [Connection, voice, brain, workers and backups](setup.md#settings) |
+| **Server** | [Connection, voice, brain, workers and backups](server.md#settings) |
 | **Updates** | [Changes she has made to herself](self-updates.md) |
 
 Appearance keeps two kinds of setting apart. Her colour and head size are kept by the server, so she

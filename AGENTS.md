@@ -20,8 +20,8 @@ Only the brain loads its own tools. Disable discovered extensions in headless se
 ## Layout
 apps/server is the API (no pages). apps/apple is the native Mac, iPhone and iPad app, one Swift package.
 packages/* are the server's parts; pi-extensions/worker is loaded by job workers. supervisor/ releases new versions.
-docs/ explains how everything works: read the page for the area you are changing and keep it true.
-docs/evidence/ holds sanitised results of past live checks. scripts/probes/ holds opt-in live checks; most cost money.
+site/ is the website and the only docs: site/docs/ explains how everything works. Install steps live only on its Install page. README.md stays a short introduction. For docs, read the page for the area you are changing and keep it true.
+scripts/probes/evidence/ holds sanitised results of past live checks. scripts/probes/ holds opt-in live checks; most cost money.
 
 ## Implementation
 Thea restart recovery is tested; a Rex-server restart is not tested and requires explicit approval.

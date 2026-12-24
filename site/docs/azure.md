@@ -1,4 +1,8 @@
-# Azure
+---
+title: Azure
+about: Everything Thea has in Azure, and how to change it.
+order: 6
+---
 
 `deploy/azure/main.bicep` declares everything Thea has in Azure, and `thea.bicepparam` holds your
 own names. Git ignores that file. Change these files, not the portal.
@@ -9,7 +13,7 @@ own names. Git ignores that file. Change these files, not the portal.
 | `gpt-live-1.2` deployment | Live conversation. Capacity 1 is about one new call a minute. |
 | `gpt-6-luna` deployment | Kept from an earlier setup. Her brain uses GitHub Copilot, not this. |
 | Two role assignments | Let you use the account |
-| Storage account (`backup.bicep`) | [Encrypted backups](setup.md#backups), private, kept 30 days |
+| Storage account (`backup.bicep`) | [Encrypted backups](server.md#backups), private, kept 30 days |
 
 You need the Azure CLI, signed in. The script stops if it is not.
 

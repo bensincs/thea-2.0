@@ -1,4 +1,8 @@
-# Meetings and camera
+---
+title: Meetings and camera
+about: How Thea joins Teams and Zoom, and appears on your webcam.
+order: 4
+---
 
 ## Bringing her into Teams or Zoom
 

@@ -13,6 +13,6 @@ export async function backupCommand(home: string, [command, ...rest]: string[]) 
   else if (command === "restore") {
     const [keyFile, dir, name, account] = rest; if (!keyFile || !dir) fail("Usage: thea backup restore KEY_FILE EMPTY_FOLDER [NAME|latest] [STORAGE_ACCOUNT]");
     const key = (await readFile(keyFile!, "utf8")).match(/AGE-SECRET-KEY-1[A-Z0-9]+/)?.[0] || fail("That file has no recovery key in it."), from = vault(account), chosen = !name || name === "latest" ? (await from.list()).at(-1) || fail("No backups yet.") : name;
-    const found = await unpack(await decrypt(await from.get(chosen), key), resolve(dir!)); say(`Restored ${chosen}, made ${found.made}, with ${found.turns} conversation turns, into ${resolve(dir!)}/thea. See docs/setup.md to put it in place.`);
+    const found = await unpack(await decrypt(await from.get(chosen), key), resolve(dir!)); say(`Restored ${chosen}, made ${found.made}, with ${found.turns} conversation turns, into ${resolve(dir!)}/thea. To put it in place, see Backups in the docs, under Her server.`);
   } else fail("Usage: thea backup list|restore");
 }

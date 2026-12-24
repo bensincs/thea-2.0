@@ -1,4 +1,8 @@
-# How Thea works
+---
+title: How she works
+about: What happens from the moment you speak, and the rules Thea follows.
+order: 1
+---
 
 ## One request, start to finish
 
@@ -60,7 +64,7 @@ terminal, the server shows the brain working live, with secrets hidden.
 
 A job is a card in one of four columns: **Ready**, **Running**, **Needs you**, **Done**. Up to two
 run at once (one to four in settings), each a normal interactive Pi session in
-[Rex](setup.md#workers) that you can open and watch.
+[Rex](server.md#workers) that you can open and watch.
 
 - Workers start in the folder the job names. A separate Git worktree is optional.
 - They edit, test and commit. They do not merge, push or deploy unless that is the job.

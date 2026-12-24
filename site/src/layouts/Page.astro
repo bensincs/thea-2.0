@@ -3,7 +3,7 @@ import '@fontsource-variable/figtree/wght.css';
 import '../styles.css';
 import { repository, to } from '../site';
 const { title, about } = Astro.props as { title: string; about: string };
-const here = Astro.url.pathname, links = [['install/', 'Install'], ['docs/setup/', 'Docs']] as const;
+const here = Astro.url.pathname, links = [['install/', 'Install'], ['docs/how-it-works/', 'Docs']] as const;
 const open = (path: string) => path.startsWith('docs') ? here.includes('/docs/') : here.startsWith(to(path));
 ---
 <!doctype html>

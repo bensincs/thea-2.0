@@ -1,19 +1,14 @@
-# Setting her up
+---
+title: Her server
+about: Running Thea’s server, her voice, Tailscale, WhatsApp, backups and every setting.
+order: 2
+---
 
-## The server
+To install her, follow [Install](../src/pages/install.astro). This page is about what comes after.
 
-Runs on Linux with systemd, on an Intel, AMD or ARM processor (tested on Ubuntu 24.04). First install the
-[Azure CLI](https://aka.ms/install-azure-cli) and sign in with `az login`. Then, as yourself, not root:
+## Day to day
 
-```sh
-curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/install.sh | sh
-```
-
-There is no public release yet, so for now [build one](development.md#releasing-the-server).
-
-It checks the machine first, and changes nothing if something is missing. Then it finds or creates your voice
-model, signs you in to GitHub Copilot, makes the job board, starts her and shows a Tailscale link. It brings its
-own Node, Pi and Vikunja. She starts with the machine, and comes back by herself after a crash.
+She starts with the machine, and comes back by herself after a crash.
 
 | Command | |
 | --- | --- |
@@ -34,9 +29,9 @@ start within a minute, the old version and that copy come back.
 
 Everything is in `~/.local/share/thea`: `.env` for settings, `.local` for what she knows, `versions` for the program.
 
-### From source
+## From source
 
-Needs Node 24 or later, Go, the Azure CLI, and [Pi](https://github.com/earendil-works/pi) signed in with
+Most people do not need this. It needs Node 24 or later, Go, the Azure CLI, and [Pi](https://github.com/earendil-works/pi) signed in with
 `pi auth login github-copilot`. This is also the only way to let her [change her own code](self-updates.md).
 
 ```sh

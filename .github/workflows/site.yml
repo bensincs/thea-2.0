@@ -1,12 +1,12 @@
-# Builds the website from site/ and docs/, and checks every link. It is put on GitHub Pages only once this
-# repository is public. Then, once: Settings, Pages, Source: GitHub Actions.
+# Builds the website and docs from site/, checks every link, and puts them on GitHub Pages.
+# Needs, once: Settings, Pages, Source: GitHub Actions.
 name: Site
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/**', 'deploy/install.sh', '.github/workflows/site.yml']
+    paths: ['site/**', 'deploy/install.sh', '.github/workflows/site.yml']
   pull_request:
-    paths: ['site/**', 'docs/**', 'deploy/install.sh', '.github/workflows/site.yml']
+    paths: ['site/**', 'deploy/install.sh', '.github/workflows/site.yml']
   workflow_dispatch:
 permissions:
   contents: read
