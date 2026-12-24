@@ -21,7 +21,8 @@ remembers what matters to you, works on jobs in the background, joins your meeti
 **Before you install her:** she can do anything your user account can, and there is no password. Anyone on her private
 network can use her. She needs an Azure subscription for her voice and an AI account to think with, which cost money.
 
-The Mac and iPhone apps cannot be downloaded yet; for now, [build them with Xcode](https://theaagent.app/docs/development/#building-the-apps).
+The Mac app is on the [Install](https://theaagent.app/install/) page. The iPhone app cannot be downloaded yet; for now,
+[build it with Xcode](https://theaagent.app/docs/development/#building-the-apps).
 
 To work on her code, start with [Developing](https://theaagent.app/docs/development/).
 

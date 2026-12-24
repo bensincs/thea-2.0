@@ -34,7 +34,7 @@ const needs = [
       </li>
       <li>
         <h2>Start her</h2>
-        <p>The first time, she sets herself up. She finds or creates her voice in Azure, signs in to your AI account, and asks before anything costs money.</p>
+        <p>The first time, she sets herself up. She finds or creates her voice in Azure, helps you sign in to an AI account, and asks before anything costs money.</p>
         <Command code="thea start" />
         <p>Then she shows a Tailscale link. Open it and sign in. In Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>. Turn off key expiry for the machine called <strong>thea</strong> too, or she drops off your network after 180 days.</p>
       </li>
@@ -43,7 +43,7 @@ const needs = [
         <div class="apps">
           <div>
             <h3>Mac</h3>
-            {ready.mac ? <><p>Open it, sign in to the same Tailscale network, and press Talk.</p><a class="button" href={`${downloads}/download/Thea.dmg`}>Download for Mac</a></> : <><p class="soon">Not ready to download yet</p><p>With Xcode, you can <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
+            {ready.mac ? <><p>Drag Thea to Applications and open her. Under <strong>Server</strong>, sign in to the same Tailscale network and she is found for you.</p><a class="button" href={`${downloads}/download/Thea.dmg`}>Download for Mac</a></> : <><p class="soon">Not ready to download yet</p><p>With Xcode, you can <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
           </div>
           <div>
             <h3>iPhone and iPad</h3>
