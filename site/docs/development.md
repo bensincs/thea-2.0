@@ -89,6 +89,18 @@ To try a build yourself, serve `.local/release` as `latest/download` and set `TH
 Downloads are checked against `SHA256SUMS` from the same release. They are not signed yet. Database changes must
 only add: an update that fails goes back to the copy made just before it.
 
+## Releasing the Mac app
+
+`apps/apple/release.sh` makes `Thea.dmg`, signed with a Developer ID and checked by Apple, for Apple silicon and Intel. It takes its version from the
+root `package.json`. It needs a private folder with the certificate, its key, the profile and an App Store Connect key; the top of the script says which.
+Add the file to the same release:
+
+```sh
+gh release upload v0.3.0 build/Thea.dmg
+```
+
+The app looks at the latest release twice a day, and says when there is a newer one.
+
 ## The website
 
 `site/` is an [Astro](https://astro.build) site with its own packages, apart from the server's. These docs live only there, as Markdown in

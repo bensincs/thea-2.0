@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source=${THEA_TAILNET_SOURCE:-../../packages/tailnet}; out=Frameworks/TheaNet.xcframework; work=build/tailnet
 [ -d "$source" ] || { echo "Missing $source"; exit 1; }
-stamp=$(cd "$source" && cat go.mod go.sum node/*.go lib/*.go | shasum -a 256 | cut -d' ' -f1)-$(go version | tr -d ' /')
+stamp=$(cd "$source" && cat go.mod go.sum node/*.go lib/*.go | shasum -a 256 | cut -d' ' -f1)-universal-$(go version | tr -d ' /')
 [ "$(cat Frameworks/stamp 2>/dev/null)" != "$stamp" ] || exit 0
 rm -rf "$work" "$out"; mkdir -p "$work" Frameworks
 build() { # name, GOOS, GOARCH, sdk, clang target
@@ -15,6 +15,8 @@ build() { # name, GOOS, GOARCH, sdk, clang target
   echo 'module TheaNet { header "TheaNet.h" export * }' > "$work/$1/include/module.modulemap"
 }
 build mac darwin arm64 macosx arm64-apple-macos14.0
+build intel darwin amd64 macosx x86_64-apple-macos14.0
+lipo -create "$work/mac/libTheaNet.a" "$work/intel/libTheaNet.a" -output "$work/both.a"; mv "$work/both.a" "$work/mac/libTheaNet.a"
 build phone ios arm64 iphoneos arm64-apple-ios17.0
 build simulator ios arm64 iphonesimulator arm64-apple-ios17.0-simulator
 xcodebuild -create-xcframework $(for kind in mac phone simulator; do echo "-library $work/$kind/libTheaNet.a -headers $work/$kind/include"; done) -output "$out" > /dev/null

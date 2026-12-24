@@ -81,6 +81,6 @@ test("the model can change while idle; a bad one brings the old one back with no
 });
 test("a brain with no model yet waits to be set up instead of failing",async()=>{
  const brain=new Brain("","low",async()=>({async run(){return "hi";},async steer(){return false;},async abort(){},dispose(){}}));
- try{assert.equal(brain.health().state,"setup");await assert.rejects(brain.ask(request("a")),/Settings/);assert.equal(brain.health().state,"setup");await brain.change("small","low");assert.equal((await brain.ask(request("b"))).answer,"hi");}finally{await brain.shutdown();}
+ try{assert.equal(brain.health().state,"setup");await assert.rejects(brain.ask(request("a")),/AI account/);assert.equal(brain.health().state,"setup");await brain.change("small","low");assert.equal((await brain.ask(request("b"))).answer,"hi");}finally{await brain.shutdown();}
 });
 test("a busy brain refuses to change",async()=>{const f=fixture();try{const asked=f.brain.ask(request("a"));await sleep(0);await assert.rejects(f.brain.change("x","low"),/working on something/);f.finish("ok");await asked;}finally{await f.brain.shutdown();}});

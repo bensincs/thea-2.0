@@ -43,3 +43,9 @@ test("her models can come from any account, and older bare names still work", as
     await assert.rejects(f.settings.update({ brainModel: "three/huge" }), /any account/);
   } finally { f.store.close(); }
 });
+test("signing in gives her a model when she has none, and never moves her off one that works", async () => {
+  const f = fixture(); try {
+    const fresh = f.make({ ...defaults, brainModel: "", workerModel: "", workersEnabled: false }); await fresh.accountsChanged("two/big", true); assert.equal(fresh.values().brainModel, "two/big"); assert.equal(fresh.values().workerModel, "two/big"); assert.equal(fresh.values().workersEnabled, true);
+    f.log.length = 0; await fresh.accountsChanged("one/small", false); assert.equal(fresh.values().brainModel, "two/big"); assert.deepEqual(f.log, []); await fresh.accountsChanged("one/small", true); assert.deepEqual(f.log, ["brain two/big low"], "a stopped brain is started again on the same model");
+  } finally { f.store.close(); }
+});

@@ -43,6 +43,13 @@ export class Settings {
     return this.known.accounts;
   }
   async view() { const accounts = await this.accounts().catch(() => []); return { values: this.values(), changed: Object.keys(this.saved), accounts, models: accounts.flatMap(account => account.models.map(model => model.id)), thinking: THINKING, signIns: SIGN_INS }; }
+  /** After someone signs in or out: she starts on the usual model if hers is not available, and never leaves one that is. */
+  async accountsChanged(usual: string | undefined, broken: boolean) {
+    this.known = undefined; const models = (await this.accounts()).flatMap(account => account.models.map(model => model.id)), now = this.values(), change: Partial<Live> = {};
+    if (usual && !models.includes(now.brainModel)) change.brainModel = usual;
+    if (usual && !models.includes(now.workerModel)) { change.workerModel = usual; if (!now.workerModel) change.workersEnabled = true; }
+    if (Object.keys(change).length) await this.update(change); else if (broken) await this.appliers.applyBrain?.(now);
+  }
   /** Null puts a setting back to its starting value. Nothing is kept unless all of it works. */
   update(input: Record<string, unknown>): Promise<void> { const next = this.changing.then(() => this.change(input), () => this.change(input)); this.changing = next.catch(() => {}); return next; }
   private async change(input: Record<string, unknown>) {

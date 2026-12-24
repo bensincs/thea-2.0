@@ -16,6 +16,9 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public internal(set) var brain: Brain?
     @Published public internal(set) var autonomy: Autonomy?
     @Published public internal(set) var releases: Releases?
+    #if os(macOS)
+    @Published public internal(set) var accounts: Accounts?
+    #endif
     @Published public internal(set) var whatsapp: WhatsAppStatus?
     @Published public internal(set) var identity: Identity?
     @Published public internal(set) var reminders: Reminders?
@@ -204,6 +207,9 @@ public struct Notice: Equatable { public let title, body: String }
         let old = loop; loop = nil; old?.cancel(); await old?.value
         api.point(to: url); server = url; defaults.set(url.absoluteString, forKey: Server.key)
         call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; config = nil; backup = nil; pairing = false; actionError = nil
+        #if os(macOS)
+        accounts = nil
+        #endif
         start()
     }
     /// A phone drops connections while it sleeps, so check at once when it wakes.

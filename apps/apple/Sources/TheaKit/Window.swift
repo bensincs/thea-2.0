@@ -79,6 +79,7 @@ private struct Sidebar: View {
                     ForEach(group.1) { item($0) }
                 }
             } }
+            NewerNotice()
         }.padding(.horizontal, 12).padding(.top, 38).padding(.bottom, 12).frame(width: 212).background(side)
     }
     private var hint: String? {

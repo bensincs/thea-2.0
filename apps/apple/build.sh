@@ -1,17 +1,23 @@
 #!/bin/bash
-# Builds, tests and signs Thea.app locally. Run on a Mac with Xcode.
+# Builds, tests and signs Thea.app locally. Run on a Mac with Xcode. release.sh uses it to make the download.
 set -euo pipefail
 cd "$(dirname "$0")"
+version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' ../../package.json | head -1)
+# The download works on every Mac. Local builds are for this one, which is quicker.
+kinds=(); [ -z "${THEA_RELEASE_SIGN:-}" ] || kinds=(--arch arm64 --arch x86_64)
+build() { swift build -c release ${kinds[@]+"${kinds[@]}"} -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
 ./tailnet.sh
 mkdir -p build
 Driver/build.sh
 swift test 2>&1 | tail -n 25
-swift build -c release --product Thea
-swift build -c release --product TheaCamera
-bin=$(swift build -c release --show-bin-path)
+build --product Thea
+build --product TheaCamera
+bin=$(build --show-bin-path)
 app=build/Thea.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"; plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
+[ -z "${THEA_DOWNLOADS:-}" ] || plutil -replace TheaDownloads -string "$THEA_DOWNLOADS" "$app/Contents/Info.plist"
 rm -rf build/Thea.iconset; mkdir -p build/Thea.iconset
 .build/debug/TheaProbe icon build/Thea.iconset build/standby.png
 iconutil -c icns build/Thea.iconset -o "$app/Contents/Resources/Thea.icns"
@@ -27,7 +33,14 @@ sed "s/TEAM_ID/${THEA_TEAM_ID:-UNSIGNED}/" Camera/Info.plist > "$camera/Contents
 # With THEA_TEAM_ID set to a paid Apple Developer team that is signed in to Xcode, Xcode creates
 # the certificate and profiles. Without it the app is signed locally and macOS refuses the camera.
 sign=-
-if [ -n "${THEA_TEAM_ID:-}" ]; then
+if [ -n "${THEA_RELEASE_SIGN:-}" ]; then
+  # Ready for other people's Macs: a Developer ID, Apple's hardened runtime, and the profile that allows the camera.
+  work="$PWD/build/signing"; rm -rf "$work"; mkdir -p "$work"; sign=$THEA_RELEASE_SIGN; : "${THEA_TEAM_ID:?}" "${THEA_PROFILE:?}"
+  for kind in app extension; do sed "s/TEAM_ID/$THEA_TEAM_ID/" "Camera/$kind.entitlements" > "$work/$kind.entitlements"; done
+  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $THEA_TEAM_ID.app.theaagent" -c "Add :com.apple.developer.team-identifier string $THEA_TEAM_ID" "$work/app.entitlements"
+  cp "$THEA_PROFILE" "$app/Contents/embedded.provisionprofile"; strip -S -x "$app/Contents/MacOS/Thea" "$camera/Contents/MacOS/TheaCamera" 2>/dev/null
+  cameraRights=(--entitlements "$work/extension.entitlements"); appRights=(--entitlements "$work/app.entitlements"); hard=(--options runtime --timestamp)
+elif [ -n "${THEA_TEAM_ID:-}" ]; then
   work="$PWD/build/signing"; rm -rf "$work"; mkdir -p "$work"
   for kind in app extension; do sed "s/TEAM_ID/$THEA_TEAM_ID/" "Camera/$kind.entitlements" > "$work/$kind.entitlements"; done
   cp "$app/Contents/Info.plist" "$work/app.plist"; cp "$camera/Contents/Info.plist" "$work/extension.plist"
@@ -47,9 +60,9 @@ if [ -n "${THEA_TEAM_ID:-}" ]; then
   sign=$(codesign -dvv "$work/products/Debug/TheaSigning.app" 2>&1 | sed -n 's/^Authority=\(Apple Development.*\)/\1/p' | head -1)
   cameraRights=(--entitlements "$work/$(basename "$camera").entitlements"); appRights=(--entitlements "$work/Thea.app.entitlements")
 fi
-codesign --force --sign "$sign" "$app/Contents/Resources/TheaAudio.driver"
-codesign --force --sign "$sign" "$app/Contents/Frameworks/WebRTC.framework"
-codesign --force --sign "$sign" ${cameraRights[@]+"${cameraRights[@]}"} "$camera"
-codesign --force --sign "$sign" ${appRights[@]+"${appRights[@]}"} "$app"
+codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" "$app/Contents/Resources/TheaAudio.driver"
+codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" "$app/Contents/Frameworks/WebRTC.framework"
+codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${cameraRights[@]+"${cameraRights[@]}"} "$camera"
+codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${appRights[@]+"${appRights[@]}"} "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $PWD/$app"

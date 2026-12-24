@@ -2,6 +2,7 @@ import type { BrainPort, BrainHealth, BrainRequest, BrainResult } from "@thea/sh
 import { redact } from "@thea/policy";
 import type { Driver } from "./sdk.js";
 export { sdkDriver, type Driver } from "./sdk.js";
+export { SignInError, SignIns, type Choice, type Signed, type SignInView, type Way } from "./signin.js";
 export { accounts, findModel, modelRef, providers, usualModel, usualProvider, type Account } from "./models.js";
 export { Supervisor,type AutonomyOptions } from "./supervisor.js";
 
@@ -24,7 +25,7 @@ export class Brain implements BrainPort {
   private status:BrainHealth;
   constructor(model:string,thinking:string,private factory:(model:string,thinking:string)=>Promise<Driver>,private changed:(health:BrainHealth)=>void=()=>{},private timeoutMs=45_000,private context:()=>string=()=>"The job board is not configured."){
     this.status={state:"starting",model,thinking,login:"configured"};
-    if(!model){this.status={...this.status,state:"setup",message:"Choose a model for Thea's brain in the Mac app's Settings."};this.starting=Promise.resolve();return;}
+    if(!model){this.status={...this.status,state:"setup",message:"She has nothing to think with yet. Add an AI account in the Mac app, under Server."};this.starting=Promise.resolve();return;}
     this.starting=Promise.resolve().then(()=>factory(model,thinking)).then(driver=>{this.driver=driver;this.update("ready");}).catch(error=>{
       this.update("error",error instanceof Error?redact(error.message):"The Pi brain could not start.");
     });
@@ -98,7 +99,7 @@ export class Brain implements BrainPort {
       this.driver?.dispose();this.driver=undefined;
       try{await open({model,thinking});}
       catch(error){
-        if(before.state==="ready")await open(before).catch(()=>{this.status={...before};this.update("error","Neither the new nor the previous model could start.");});
+        if(before.state==="ready")await open(before).catch(()=>{this.status={...before};this.update("error",error instanceof Error?redact(error.message):"Neither the new nor the previous model could start.");});
         else{this.status={...before};this.update(before.state,before.message);}
         throw error;
       }

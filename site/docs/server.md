@@ -60,8 +60,11 @@ there need no restart, and are saved only once they work:
 Her brain and her workers use [Pi](https://github.com/earendil-works/pi), so any account Pi can sign in to will do: Anthropic, OpenAI,
 GitHub Copilot, OpenRouter, xAI and more, or an API key for many others. A model of your own works too, through Pi's `models.json`.
 
-`thea configure login` shows the list and signs in. If you already use Pi on that machine, she uses the accounts you have. You can have
-several, and choose a model from any of them in the Mac app, under **Server**. Her brain and her workers can use different ones.
+In the Mac app, open **Server → AI accounts**. **Add** signs in to a subscription you have, or takes an API key, which is tried before it is kept.
+You can have several, and choose a model from any of them below. Her brain and her workers can use different ones. On the server itself,
+`thea configure login` does the same. If you already use Pi on that machine, she starts with the accounts it has.
+
+Keys and sign-ins are kept by Pi on the server, and never sent back to the app. Signing out there signs Pi out too.
 
 Until you choose, she uses the model Pi would. For quick answers aloud, a small, fast model suits her brain best. She never switches to another
 account or model by herself.

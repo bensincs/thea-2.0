@@ -64,6 +64,16 @@ private final class ClearReel {
         }
         if still { return }; try reel.close(); print("room")
     }
+    if wanted.contains("signin") {
+        // Pictures of the accounts list and its steps. Only ones that show a code: others would open a browser here.
+        let model = AppModel(api: api, defaults: UserDefaults(suiteName: "thea-film")!); NSApplication.shared.appearance = NSAppearance(named: .darkAqua); model.start(); try await Task.sleep(for: .seconds(4))
+        let page = Stage(MainWindow(model: model, page: .server), size: CGSize(width: 1180, height: 1000), spot: .zero, dir: dir); try await Task.sleep(for: .seconds(3)); page.jump(300); try await Task.sleep(for: .seconds(1)); try page.still("accounts", ruler: false); page.close()
+        for (id, name, way) in [("openai-codex", "OpenAI Codex", "account"), ("github-copilot", "GitHub Copilot", "account"), ("openrouter", "OpenRouter", "key")] {
+            let provider = try JSONDecoder().decode(Accounts.Provider.self, from: JSONSerialization.data(withJSONObject: ["id": id, "name": name, "ways": [way]]))
+            let sheet = Stage(SignInSheet(model: model, provider: provider, way: way) {}.background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 440, height: 250), spot: .zero, dir: dir); try await Task.sleep(for: .seconds(4)); try sheet.still("signin-" + id, ruler: false); sheet.close()
+        }
+        return
+    }
     if want("windows") {
         let model = AppModel(api: api, defaults: UserDefaults(suiteName: "thea-film")!), size = CGSize(width: 1180, height: 700), k = 2.0; Stage.canvas = CGSize(width: size.width * k, height: size.height * k); Animator.pace = Stage.pace
         NSApplication.shared.appearance = NSAppearance(named: .darkAqua); model.start(); let end = Date().addingTimeInterval(12); while !(model.online && !model.jobs.isEmpty && model.identity != nil) { if Date() > end { throw FeedError("No connection") }; try await Task.sleep(for: .milliseconds(100)) }

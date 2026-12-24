@@ -50,7 +50,7 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
   const runtime=await ModelRuntime.create();
   const available=await runtime.getAvailable();
   const model=findModel(options.model,available,usualProvider(options.cwd));
-  if(!model) throw new Error(available.length?`The model ${options.model} is not available to any account Pi is signed in to. Choose another in the Mac app, under Server.`:"The model cannot be used because Pi is not signed in to anything. On the server, run: thea configure login");
+  if(!model) throw new Error(available.length?`The model ${options.model} is not available to any account Pi is signed in to. Choose another in the Mac app, under Server.`:"The model cannot be used because she is not signed in to any AI account. Add one in the Mac app, under Server.");
   const settings=SettingsManager.create(options.cwd,agentDir);
   settings.applyOverrides({retry:{enabled:false},cacheWarming:"off",compaction:{enabled:true},defaultTools:[...BRAIN_TOOLS.map(name=>"+"+name),...(options.jobs?JOB_TOOLS.map(name=>"+"+name):[]),...(options.evolution?EVOLVE_TOOLS.map(name=>"+"+name):[]),...(options.identity?MEMORY_TOOLS.map(name=>"+"+name):[]),...(options.schedules?SCHEDULE_TOOLS.map(name=>"+"+name):[]),...(options.style?LOOK_TOOLS.map(name=>"+"+name):[]),...(options.whiteboard?WHITEBOARD_TOOLS.map(name=>"+"+name):[])]});
   const loader=new DefaultResourceLoader({

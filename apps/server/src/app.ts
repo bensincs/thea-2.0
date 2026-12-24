@@ -6,6 +6,7 @@ import { VoiceService, VoiceError, type Transport, type VoicePolicy } from "@the
 import { Jobs, JobError, Dispatcher, type DispatcherConfig } from "@thea/jobs";
 import { Vikunja, signature, webhookProxy, type Board, type BoardConfig } from "@thea/vikunja";
 import { Supervisor,type AutonomyOptions } from "@thea/brain";
+import { SignInError, type SignIns } from "@thea/brain";
 import {type WhiteboardPort,Evolution,type EvolutionOptions} from "@thea/tools";
 import { Approvals } from "@thea/policy";
 import { Tunnel, type TunnelOptions } from "./tunnel.js";
@@ -42,7 +43,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"accounts"|"full">;releaseId?:string;version?:string;checks?:(health:Health)=>Promise<Check[]>;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"accounts"|"full">&{signIns?:SignIns;usual?:()=>Promise<string|undefined>};releaseId?:string;version?:string;checks?:(health:Health)=>Promise<Check[]>;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
   if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
@@ -96,6 +97,12 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     }
   })):undefined;
   const brain:BrainPort|undefined=options.brainFactory?.(approvals,health=>publish({type:"brain",data:health}),jobs.board?jobs:undefined,evolution,identity,schedules,settings?.values(),style,{view:()=>whiteboard.view(),put:input=>whiteboard.put(input),turn:on=>whiteboard.turn(on),describe:()=>whiteboard.describe(),clear:()=>whiteboard.clear(),icons:query=>whiteboard.icons.find(query),allowed:()=>brain?.conversing?.()??true});
+  const signIns=options.live?.signIns;
+  if(signIns)signIns.changed=async(kind,provider)=>{
+    store.decision("owner","accounts","account_"+kind,{provider});const state=brain?.health().state;
+    // Signing in again may be the cure for a brain that stopped, so it is started afresh then.
+    await settings!.accountsChanged(kind==="added"?await options.live!.usual?.():undefined,kind==="removed"||state==="error"||state==="setup").catch(error=>{if(kind==="added")throw error;});
+  };
   schedules.mayChange=()=>brain?.conversing?.()??true;
   identity.mayLearn=()=>brain?.conversing?.()??true;
   jobs.start();
@@ -118,7 +125,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
     void handle(req, res).catch(error => {
-      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError || error instanceof BackupError || error instanceof StyleError || error instanceof AnnotationError;
+      const known = error instanceof HttpError || error instanceof VoiceError || error instanceof JobError || error instanceof WhatsAppError || error instanceof IdentityError || error instanceof ScheduleError || error instanceof SettingError || error instanceof BackupError || error instanceof StyleError || error instanceof SignInError || error instanceof AnnotationError;
       options.log?.("request_failed", error instanceof VoiceError ? error.code : known ? "bad_request" : "internal");
       if (res.destroyed) return;
       if (res.headersSent) { res.end(); return; }
@@ -227,6 +234,23 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
       if(path==="/api/whiteboard"&&(req.method==="GET"||req.method==="POST")){if(req.method==="POST"){const data=await body(req);if(data.on!==undefined)whiteboard.turn(data.on);if(data.clear===true)whiteboard.clear();}json(res,200,whiteboard.view());return;}
       if(req.method==="GET"&&path==="/api/style"){json(res,200,style.view());return;}
       if(req.method==="POST"&&path==="/api/style"){const data=await body(req);json(res,200,style.update({look:data.look,banner:data.banner}));return;}
+      if(path.startsWith("/api/accounts")){
+        if(!signIns||!settings)throw new HttpError(503,"Accounts cannot be changed on this server.");
+        if(req.method==="GET"&&path==="/api/accounts"){json(res,200,await signIns.list());return;}
+        if(req.method==="GET"&&path==="/api/accounts/sign-in"){json(res,200,{signIn:signIns.view()});return;}
+        if(req.method==="POST"){
+          const data=await body(req);
+          if(path==="/api/accounts/sign-in"){json(res,200,{signIn:await signIns.start(data.provider,data.way)});return;}
+          // A key or code goes straight to Pi, which keeps it. It is never logged or sent back.
+          if(path==="/api/accounts/answer"){signIns.answer(data.id,data.value);json(res,200,{ok:true});return;}
+          if(path==="/api/accounts/cancel"){signIns.cancel();json(res,200,{ok:true});return;}
+          if(path==="/api/accounts/remove"){
+            const now=settings.values(),other=(await signIns.list()).accounts.some(account=>account.id!==data.provider&&account.models>0),uses=(model:string)=>typeof data.provider==="string"&&model.startsWith(data.provider+"/");
+            if(other&&(uses(now.brainModel)||now.workersEnabled&&uses(now.workerModel)))throw new HttpError(409,`Her ${uses(now.brainModel)?"brain uses":"workers use"} a model from this account. Choose another model first.`);
+            await signIns.remove(data.provider);json(res,200,await signIns.list());return;
+          }
+        }
+      }
       if(path.startsWith("/api/backup")){
         if(!backups)throw new HttpError(503,"Backups are not available on this server.");
         if(req.method==="GET"&&path==="/api/backup"){json(res,200,backups.view());return;}
