@@ -36,6 +36,8 @@ each Mac. **⌃⌥M** hides her voice from other people in a meeting.
 Only talking: Talk, Mute, Camera, End. Calls carry on while the phone is locked; the camera stops
 when you leave the app. The gear has her address and light or dark.
 
+The app is being tested. For access, email [testflight@theaagent.app](mailto:testflight@theaagent.app?subject=Thea%20on%20iPhone).
+
 **Action Button:** Settings → Action Button → Shortcut → Thea → *Talk to Thea*. It works from Siri too.
 If a call is on another device, it offers to move it.
 

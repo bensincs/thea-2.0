@@ -1,7 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import Command from '../components/Command.astro';
-import { command, installer, ready, repository, to } from '../site';
+import { command, installer, ready, repository, testers, to } from '../site';
 const downloads = `${repository}/releases/latest`;
 const needs = [
   ['A Linux machine that stays on', 'A small cloud machine or a spare PC. Intel, AMD or ARM, with 2 GB free. Tested on Ubuntu 24.04.'],
@@ -47,7 +47,7 @@ const needs = [
           </div>
           <div>
             <h3>iPhone and iPad</h3>
-            {ready.phone ? <p>Join through TestFlight, then sign in to the same Tailscale network.</p> : <><p class="soon">Not ready to download yet</p><p>With Xcode and an Apple Developer account, you can <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
+            {ready.phone ? <p>Join through TestFlight, then sign in to the same Tailscale network.</p> : <><p>The iPhone app is being tested. If you would like access, email <a href={`mailto:${testers}?subject=Thea%20on%20iPhone`}>{testers}</a>.</p><p>With Xcode and an Apple Developer account, you can also <a href={to('docs/development/#building-the-apps')}>build it yourself</a>.</p></>}
           </div>
         </div>
       </li>
