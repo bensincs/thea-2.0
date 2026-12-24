@@ -49,6 +49,8 @@ swift build
 
 [`docs/evidence`](evidence) has sanitised results from past live checks.
 
+[`demos`](../demos) has the script and film set for the walkthrough video.
+
 ## Conventions
 
 - **Never write an owner's name or details into code or prompts.** They belong in her memory.

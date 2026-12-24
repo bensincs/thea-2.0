@@ -1,7 +1,6 @@
-// Lines spoken by people in the film. `node demos/voices.mjs ask` voices Maya and Tom for a real call;
-// after the call, `use` puts Thea's own recorded answers where the narrator tool looks for them.
+// Lines spoken by people in the film. `node demos/voices.mjs ask FOLDER` voices Maya and Tom for a real call.
 import { createHash } from 'node:crypto'; import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
-const skill = path.join(os.homedir(), '.agents/skills/narrated-demo/scripts/lib/speech.mjs'), dir = process.argv[3] || '/tmp/thea-voices', cache = path.join(os.homedir(), '.cache/narrated-demo/narration');
+const skill = path.join(os.homedir(), '.agents/skills/narrated-demo/scripts/lib/speech.mjs'), dir = (process.argv[2] === 'ask' ? process.argv[3] : process.argv[2]) || '/tmp/thea-voices', cache = path.join(os.homedir(), '.cache/narrated-demo/narration');
 export const VOICES = { maya: 'en-GB-Ada:DragonHDLatestNeural', tom: 'en-GB-Ollie:DragonHDLatestNeural', thea: 'en-US-Ava:DragonHDLatestNeural' };
 export const ASK = {
   hello: ['maya', 'Hi Thea. Could you introduce yourself, in one sentence?'], jobs: ['maya', 'Morning Thea. How are my jobs doing?'], refunds: ['maya', 'Leave the refunds out, please.'], printer: ['maya', 'And remind me to call the printer at four.'],
@@ -18,4 +17,3 @@ export function use(name, say) {
   const line = { text: say.trim(), voice: VOICES.thea, rate: '0%' }, file = path.join(cache, createHash('sha256').update(JSON.stringify(line)).digest('hex').slice(0, 16) + '.mp3');
   execFileSync('ffmpeg', ['-y', '-v', 'error', ...wav(`${dir}/${name}.answer.pcm`), '-af', 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,loudnorm=I=-19:TP=-2', '-ar', '48000', '-b:a', '192k', file]); return file;
 }
-if (process.argv[2] === 'use') for (const [name, say] of JSON.parse(fs.readFileSync(process.argv[4]))) console.log(name, use(name, say));
