@@ -59,7 +59,10 @@ public struct ServerConfig: Decodable, Equatable {
         public var workersEnabled: Bool; public var workerModel, workerThinking: String; public var workerLimit: Int
         public var autonomyEnabled: Bool; public var autonomyPerHour: Int
     }
+    public struct Account: Decodable, Equatable, Identifiable { public struct Model: Decodable, Equatable, Identifiable { public let id, name: String }; public let id, name: String; public let models: [Model] }
     public let values: Values; public let models, thinking, signIns: [String]
+    /// What the server is signed in to, in Pi. Model IDs are provider/model.
+    public let accounts: [Account]?
 }
 public struct Reminder: Decodable, Identifiable, Equatable { public let id: Int; public let text, when: String; public let cron: String?; public let task: Bool? }
 public struct Reminders: Decodable, Equatable { public let timezone: String?; public let reminders: [Reminder] }

@@ -10,7 +10,7 @@ test("Azure must be installed and its login must still work", async () => {
   assert.deepEqual(await azure(answers({ "az account show": '{"name":"Shop"}', "az account get-access-token": "" })), { id: "azure", name: "Azure sign-in", state: "ok", detail: "Signed in, using Shop" });
 });
 test("a missing part switches off only itself, and always says how to fix it", async () => {
-  const found = await checks({ home: tmpdir(), voice: { endpoint: "", model: "", signIn: "azure-cli" }, run: answers({}), health: { ok: true, version: "1.0.0", brain: { state: "setup" }, board: { configured: true }, tailscale: { state: "https" } } });
+  const found = await checks({ home: tmpdir(), voice: { endpoint: "", model: "", signIn: "azure-cli" }, run: answers({}), accounts: async () => [], health: { ok: true, version: "1.0.0", brain: { state: "setup" }, board: { configured: true }, tailscale: { state: "https" } } });
   assert.equal(found.some(check => check.state === "fail"), false); for (const check of found) if (check.state !== "ok") assert.ok(check.fix, check.id);
   assert.equal(found.some(check => check.id === "voice"), false, "voice is not blamed for a missing Azure sign-in");
   assert.equal((await voice({ endpoint: "https://a.openai.azure.com", model: "m", signIn: "azure-cli" }, async () => { throw new Error("Denied."); })).detail, "Denied.");

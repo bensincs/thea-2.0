@@ -121,9 +121,10 @@ struct ServerConfigCards: View {
             Row("Azure sign-in") { Picker("", selection: draft.azureSignIn) { ForEach(config.signIns, id: \.self) { Text(Self.signIns[$0] ?? $0).tag($0) } }.labelsHidden().frame(width: 220) }
             Row("Hang up after") { Stepper("\(d.voiceIdleMinutes) minute\(d.voiceIdleMinutes == 1 ? "" : "s") of silence", value: draft.voiceIdleMinutes, in: 1...30) }
         }
-        card("Brain", "How she thinks and acts, through GitHub Copilot. Changing it keeps the conversation.", key: "brain", changed: d.brainModel != now.brainModel || d.brainThinking != now.brainThinking, save: ["brainModel": d.brainModel, "brainThinking": d.brainThinking]) {
+        card("Brain", "How she thinks and acts, with any AI account her server is signed in to. Changing it keeps the conversation.", key: "brain", changed: d.brainModel != now.brainModel || d.brainThinking != now.brainThinking, save: ["brainModel": d.brainModel, "brainThinking": d.brainThinking]) {
             Row("Model") { models(config, draft.brainModel) }
             Row("Thinking") { thinking(config, draft.brainThinking) }
+            Hint(config.models.isEmpty ? "Her server is not signed in to any AI account. On it, run: thea configure login" : "To use another account, run thea configure login on her server.")
         }
         card("Workers", nil, key: "workers", changed: d.workersEnabled != now.workersEnabled || d.workerModel != now.workerModel || d.workerThinking != now.workerThinking || d.workerLimit != now.workerLimit || d.autonomyEnabled != now.autonomyEnabled || d.autonomyPerHour != now.autonomyPerHour,
              save: ["workersEnabled": d.workersEnabled, "workerModel": d.workerModel, "workerThinking": d.workerThinking, "workerLimit": d.workerLimit, "autonomyEnabled": d.autonomyEnabled, "autonomyPerHour": d.autonomyPerHour].filter { !($0.key == "workerModel" && d.workerModel.isEmpty) }) {
@@ -142,10 +143,17 @@ struct ServerConfigCards: View {
             if changed || saving == key { SaveBar(saving: saving == key, ready: saving == nil, undo: { draft = model.config?.values; notes[key] = nil }) { send(save, key) } }
         } accessory: { if let note = notes[key], note.good, !changed { StatusPill(text: note.text, color: .green) } }
     }
-    /// Keeps a model that is no longer offered visible, and allows typing if the list is unavailable.
+    /// Grouped by account. Keeps a model that is no longer offered visible, and allows typing if the list is unavailable.
     @ViewBuilder private func models(_ config: ServerConfig, _ value: Binding<String>) -> some View {
-        if config.models.isEmpty { TextField("Model", text: value).textFieldStyle(.roundedBorder).frame(width: 220) }
-        else { Picker("", selection: value) { if !config.models.contains(value.wrappedValue) { Text(value.wrappedValue.isEmpty ? "Choose…" : value.wrappedValue + " (unavailable)").tag(value.wrappedValue) }; ForEach(config.models, id: \.self) { Text($0).tag($0) } }.labelsHidden().frame(width: 220) }
+        let accounts = config.accounts ?? []
+        if config.models.isEmpty { TextField("Model", text: value).textFieldStyle(.roundedBorder).frame(width: 300) }
+        else {
+            Picker("", selection: value) {
+                if !config.models.contains(value.wrappedValue) { Text(value.wrappedValue.isEmpty ? "Choose…" : value.wrappedValue + " (unavailable)").tag(value.wrappedValue) }
+                if accounts.isEmpty { ForEach(config.models, id: \.self) { Text($0).tag($0) } }
+                else { ForEach(accounts) { account in Section(account.name) { ForEach(account.models) { Text(accounts.count > 1 ? "\($0.name) · \(account.name)" : $0.name).tag($0.id) } } } }
+            }.labelsHidden().frame(width: 300)
+        }
     }
     private func thinking(_ config: ServerConfig, _ value: Binding<String>) -> some View { Picker("", selection: value) { ForEach(config.thinking, id: \.self) { Text($0 == "xhigh" ? "Extra high" : $0.capitalized).tag($0) } }.labelsHidden().frame(width: 220) }
     private func send(_ body: [String: Any], _ key: String) {

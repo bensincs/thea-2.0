@@ -2,7 +2,7 @@ import { existsSync,appendFileSync,mkdirSync } from "node:fs";
 import { join,resolve } from "node:path";
 import { config, repo } from "./config.js";
 import { createApp } from "./app.js";
-import { availableModels, Brain, sdkDriver } from "@thea/brain";
+import { accounts, Brain, findModel, sdkDriver, usualModel, usualProvider } from "@thea/brain";
 import { checkFoundry, credential, foundryTransport, VoiceError } from "@thea/voice";
 import type { Live } from "./settings.js";
 import { Vault } from "@thea/backup";
@@ -23,13 +23,17 @@ try {
     else console.log(line);
   };
   let notice=():string|undefined=>undefined;
+  // Any account Pi is signed in to will do. With nothing chosen, she uses what Pi itself would.
+  const signedIn = settings.trial ? [] : (await accounts().catch(() => [])).flatMap(account => account.models.map(model => ({ provider: account.id, id: model.id.slice(account.id.length + 1) })));
+  const full = (wanted: string) => { const found = wanted && findModel(wanted, signedIn, usualProvider(settings.brainCwd)); return found ? found.provider + "/" + found.id : wanted; };
+  if (signedIn.length && (!settings.brainModel || !settings.workerModel)) { const usual = await usualModel(settings.brainCwd).catch(() => undefined) || ""; settings.brainModel ||= usual; settings.workerModel ||= usual; }
   const defaults: Live = { foundryEndpoint: settings.endpoint, voiceModel: settings.deployment, azureSignIn: settings.credential, voiceIdleMinutes: Math.min(30, Math.max(1, Math.round(settings.voicePolicy.idleMs / 60_000))), brainModel: settings.brainModel, brainThinking: settings.brainThinking, workersEnabled: settings.workerEnabled && !!settings.workerModel, workerModel: settings.workerModel, workerThinking: settings.workerThinking, workerLimit: settings.workerLimit, autonomyEnabled: settings.autonomy.enabled, autonomyPerHour: settings.autonomy.maxRunsPerHour };
   // Read for every call, so a change in the app applies to the next one.
   const transport = { async open(...call: Parameters<ReturnType<typeof foundryTransport>["open"]>) {
     const now = app.settings!.values(); if (!now.foundryEndpoint || !now.voiceModel) throw new VoiceError("not_set_up", "Set up voice first, in the Mac app's Settings.", 503);
     return foundryTransport(now.foundryEndpoint, now.voiceModel, now.azureSignIn).open(...call);
   } };
-  const app = createApp({ ...settings, version: release.version, checks: settings.trial ? undefined : health => { const now = app.settings!.values(); return checks({ home, health, voice: { endpoint: now.foundryEndpoint, model: now.voiceModel, signIn: now.azureSignIn } }); }, iconsDir: join(settings.home, ".local/icons"), backups: settings.trial ? undefined : { source: settings, defaults: settings.backup, vault: (account, signIn) => { const azure = credential(signIn); return new Vault(account, async () => (await azure.getToken("https://storage.azure.com/.default")).token); } }, live: settings.trial ? undefined : { defaults, models: availableModels, checkVoice: now => checkFoundry(now.foundryEndpoint, now.voiceModel, now.azureSignIn) }, dispatcher:settings.board&&!settings.trial?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:transport, log,
+  const app = createApp({ ...settings, version: release.version, checks: settings.trial ? undefined : health => { const now = app.settings!.values(); return checks({ home, health, voice: { endpoint: now.foundryEndpoint, model: now.voiceModel, signIn: now.azureSignIn } }); }, iconsDir: join(settings.home, ".local/icons"), backups: settings.trial ? undefined : { source: settings, defaults: settings.backup, vault: (account, signIn) => { const azure = credential(signIn); return new Vault(account, async () => (await azure.getToken("https://storage.azure.com/.default")).token); } }, live: settings.trial ? undefined : { defaults, accounts, full, checkVoice: now => checkFoundry(now.foundryEndpoint, now.voiceModel, now.azureSignIn) }, dispatcher:settings.board&&!settings.trial?{root:settings.workerRoot,workerExtension:settings.workerExtension,model:settings.workerModel,thinking:settings.workerThinking,serverUrl:"http://127.0.0.1:"+settings.port,limit:settings.workerLimit}:undefined, transport: settings.trial?{async open(){throw new Error("Voice is disabled during trial.");}}:transport, log,
     brainFactory: settings.trial?undefined:(approvals,changed,jobs,evolution,identity,schedules,live,style,whiteboard)=>{const brain:Brain=new Brain(live?.brainModel??settings.brainModel,live?.brainThinking??settings.brainThinking,
       (model,thinking)=>sdkDriver({cwd:settings.brainCwd,sessionDir:settings.brainSessionDir,model,thinking,approvals,jobs,mcp:settings.brainMcp,terminal,notice:()=>notice(),evolution,identity,schedules,style,whiteboard,from:()=>brain.chat(),releaseSkills:evolution?join(repo,".pi/skills"):undefined}),changed,45_000,()=>JSON.stringify({ownersLocalTime:identity?.localTime()||"unknown",repositories:settings.repos,jobs:jobs?.list().filter(j=>!["done","cancelled"].includes(j.state)).map(({id,title,cwd,useWorktree,state,question,update})=>({id,title,cwd,useWorktree,state,question,update}))||[],boardConfigured:!!jobs,selfUpdates:evolution?.list()}));return brain;},
   });

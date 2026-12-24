@@ -20,10 +20,10 @@ export function correct(answer: string, expected: object): boolean {
 }
 
 if (process.argv[1]?.endsWith("/models.ts") || process.argv[1]?.endsWith("/models.js")) main(async () => {
-  if (!process.argv.includes("--run")) throw new Error("Use --run to make 15 Copilot requests; configure three THEA_BENCHMARK_MODELS first.");
+  if (!process.argv.includes("--run")) throw new Error("Use --run to make 15 model requests; configure three THEA_BENCHMARK_MODELS first.");
   const ids = required("THEA_BENCHMARK_MODELS").split(",").map(s => s.trim());
   if (ids.length !== 3 || new Set(ids).size !== 3 || ids.some(id => !id))
-    throw new Error("THEA_BENCHMARK_MODELS must contain three distinct, exact Copilot model IDs.");
+    throw new Error("THEA_BENCHMARK_MODELS must contain three distinct, exact model IDs.");
   const results: object[] = [];
   const summaries: { model: string; passed: number; medianFirstOutputMs: number | null }[] = [];
   for (const id of ids) {

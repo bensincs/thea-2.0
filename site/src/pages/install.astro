@@ -6,7 +6,7 @@ const downloads = `${repository}/releases/latest`;
 const needs = [
   ['A Linux machine that stays on', 'A small cloud machine or a spare PC. Intel, AMD or ARM, with 2 GB free. Tested on Ubuntu 24.04.'],
   ['An Azure subscription', 'With access to a GPT Live voice model. The installer finds yours, or offers to create one.'],
-  ['GitHub Copilot', 'This is what she thinks with.'],
+  ['An AI account', 'What she thinks with: Anthropic, OpenAI, GitHub Copilot, OpenRouter, or any other that Pi supports.'],
   ['Tailscale', 'A private network between her and your devices. The apps have it built in.'],
   ['A Mac or iPhone', 'macOS 14 or iOS 17, or later.'],
 ];
@@ -34,7 +34,7 @@ const needs = [
       </li>
       <li>
         <h2>Start her</h2>
-        <p>The first time, she sets herself up. She finds or creates her voice in Azure, signs you in to GitHub Copilot, and asks before anything costs money.</p>
+        <p>The first time, she sets herself up. She finds or creates her voice in Azure, signs in to your AI account, and asks before anything costs money.</p>
         <Command code="thea start" />
         <p>Then she shows a Tailscale link. Open it and sign in. In Tailscale’s admin console, under DNS, turn on <strong>MagicDNS</strong> and <strong>HTTPS Certificates</strong>. Turn off key expiry for the machine called <strong>thea</strong> too, or she drops off your network after 180 days.</p>
       </li>

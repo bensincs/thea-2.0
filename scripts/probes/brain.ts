@@ -1,9 +1,9 @@
 import { main, saveReport } from "./common.js";
-import { copilotRuntime, createProbeBrain, timedPrompt } from "./pi.js";
+import { piRuntime, createProbeBrain, timedPrompt } from "./pi.js";
 
 main(async () => {
   if (process.argv.includes("--list")) {
-    const { available } = await copilotRuntime();
+    const { available } = await piRuntime();
     console.log(available.map(m => m.id).join("\n"));
     return;
   }

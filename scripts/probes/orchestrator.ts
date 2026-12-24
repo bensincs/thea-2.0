@@ -5,7 +5,7 @@ import assert from "node:assert/strict";import {Brain,sdkDriver} from "@thea/bra
 import {initializeBoard,startVikunja} from "@thea/vikunja";import {createApp} from "../../apps/server/src/app.js";import {main,saveReport} from "./common.js";
 const exec=promisify(execFile);
 main(async()=>{
- if(!process.argv.includes("--run"))throw new Error("--run uses real Copilot sessions: an autonomous orchestrator and one disposable interactive Rex worker. No Foundry audio or cloud resources.");
+ if(!process.argv.includes("--run"))throw new Error("--run uses real model sessions: an autonomous orchestrator and one disposable interactive Rex worker. No Foundry audio or cloud resources.");
  const dir=await mkdtemp(join(tmpdir(),"thea-orchestrator-")),repo=join(dir,"repo");await mkdir(repo);
  const git=(cwd:string,...args:string[])=>exec("git",["-c","core.hooksPath=/dev/null",...args],{cwd,timeout:15000});
  let app:ReturnType<typeof createApp>|undefined;let stopBoard:(()=>Promise<void>)|undefined;const rex=new Rex();const tools:string[]=[];

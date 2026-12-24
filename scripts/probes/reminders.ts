@@ -5,7 +5,7 @@ import {foundryTransport,VoiceService} from "@thea/voice";import {Identity,Store
 import {main,required,saveReport} from "./common.js";
 const exec=promisify(execFile);
 main(async()=>{
- if(!process.argv.includes("--run"))throw new Error("--run makes one billable Foundry voice session and several Copilot requests.");
+ if(!process.argv.includes("--run"))throw new Error("--run makes one billable Foundry voice session and several model requests.");
  const dir=await mkdtemp(join(tmpdir(),"thea-reminders-")),store=new Store(":memory:"),identity=new Identity(store),approvals=new Approvals(store),messages:{at:number;text:string}[]=[],ran:string[]=[];identity.setName("Priya");identity.setTimezone("Asia/Dubai");
  const live=foundryTransport(required("THEA_FOUNDRY_ENDPOINT"),required("THEA_LIVE_DEPLOYMENT"),process.env.THEA_AZURE_CREDENTIAL||"azure-cli"),events:{at:number;event:LiveEvent}[]=[];
  const schedules=new Schedules(store,{timezone:()=>identity.view().timezone,speak:text=>voice.speak(text),owner:()=>"1@s",message:(_id,text)=>{messages.push({at:Date.now(),text});return true;},show(){},async run(task){ran.push(task);return"Nothing is running.";}});

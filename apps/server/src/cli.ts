@@ -11,6 +11,7 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { backup, DatabaseSync } from "node:sqlite";
 import { config, repo } from "./config.js";
+import { accounts, providers } from "@thea/brain";
 import { azure, checks, models, pi, run, workers, type Check, type Health } from "./checks.js";
 import { readEnv, writeEnv } from "./env.js";
 import { createBackupStorage, createVoice, findVoice, type VoiceModel } from "./foundry.js";
@@ -88,13 +89,17 @@ async function setUpBackups() {
   for (let tries = 0; !key; tries++) try { key = (await api<{ key: string }>("/api/backup/setup", { account })).key; } catch (error) { if (typed || tries >= 20 || !/may not write/.test(String(error))) throw error; if (!tries) say("Waiting for Azure to allow it…"); await sleep(15_000); }
   say(`\nBackups are on, every night. This is your recovery key. It is shown once, and nothing can open the backups without it:\n\n  ${paint(1, key)}\n`); await ask("Save it somewhere safe, away from this machine. Press Enter when you have: ");
 }
-function login() { return spawnSync(pi(), ["auth", "login", "github-copilot", "--no-browser"], { stdio: "inherit" }).status === 0; }
-async function chooseModels() {
-  const { env } = settings(); if (env.THEA_BRAIN_MODEL) return;
-  const { availableModels } = await import("@thea/brain"), known = await availableModels().catch(() => [] as string[]), pickOne = (wanted: string[]) => wanted.find(name => known.includes(name));
-  const brain = pickOne(["gpt-6-luna"]), worker = pickOne(["gpt-6.1-sol", "gpt-6-luna"]);
-  writeEnv(envFile, { ...(brain ? { THEA_BRAIN_MODEL: brain, THEA_BRAIN_THINKING: "low" } : {}), ...(worker ? { THEA_WORKER_MODEL: worker, THEA_WORKER_THINKING: "high" } : {}) });
-  if (!brain) say("Choose her brain's model in the Mac app, under Server.");
+/** Signs in through Pi, to whichever provider the owner uses. Pi keeps the sign-in, so her workers have it too. */
+async function login(wanted?: string): Promise<boolean> {
+  const known = await providers(); let chosen = wanted && known.find(item => item.id === wanted);
+  if (wanted && !chosen) throw new Stop(`Pi does not know ${wanted}. See the list with: ${service} configure login`);
+  if (!chosen) {
+    const accounts = known.filter(item => item.account); say("Who do you have an account with?"); accounts.forEach((item, i) => say(`  ${i + 1}. ${item.name}`)); say(`  ${accounts.length + 1}. Another, with an API key`);
+    const answer = Number(await ask(`1 to ${accounts.length + 1}, or Enter to skip: `)); chosen = accounts[answer - 1];
+    if (answer === accounts.length + 1) { say(known.filter(item => !item.account).map(item => item.id).join(", ")); const name = await ask("Which one? "); chosen = known.find(item => item.id === name); if (name && !chosen) throw new Stop(`Pi does not know ${name}.`); }
+    if (!chosen) return false;
+  }
+  return spawnSync(pi(), ["auth", "login", chosen.id, "--no-browser", ...(chosen.account ? [] : ["--api-key"])], { stdio: "inherit" }).status === 0;
 }
 async function board(port: number) {
   const dir = join(home, ".local/vikunja"); if (existsSync(join(dir, "thea.json"))) return;
@@ -124,8 +129,7 @@ async function firstStart() {
   if (before.THEA_PORT && !running && !await free(port)) throw new Stop(`Something else is using port ${port}. Stop it, or change THEA_PORT in ${envFile}.`);
   writeEnv(envFile, { THEA_PORT: before.THEA_PORT ? undefined : String(port), THEA_AZURE_CREDENTIAL: before.THEA_AZURE_CREDENTIAL ? undefined : "azure-cli", THEA_BRAIN_CWD: before.THEA_BRAIN_CWD ? undefined : homedir(), THEA_TAILSCALE: before.THEA_TAILSCALE ? undefined : process.env.THEA_TAILSCALE, THEA_TAILSCALE_NAME: before.THEA_TAILSCALE_NAME ? undefined : process.env.THEA_TAILSCALE_NAME });
   say(paint(1, "\nVoice")); if (before.THEA_FOUNDRY_ENDPOINT) say("Already chosen."); else { const found = await chooseVoice(); if (found) await keepVoice(found); else say("Skipped. Later: thea configure azure"); }
-  say(paint(1, "\nThinking")); if ((await models(run)).state === "ok") say("Already signed in to GitHub Copilot."); else if (await ask("Sign in to GitHub Copilot now? Press Enter, or n to skip: ").then(answer => answer !== undefined && !/^n/i.test(answer))) login(); else say("Skipped. Later: thea configure copilot");
-  if ((await models(run)).state === "ok") await chooseModels();
+  say(paint(1, "\nThinking")); if (process.env.THEA_YES || (await models()).state === "ok") say((await models()).detail); else if (!await login()) say("Skipped. Later: thea configure login");
   say(paint(1, "\nJobs")); await board(port); const rex = await workers(run); say(rex.state === "ok" ? "Board ready, and Rex is running." : `Board ready. ${rex.detail} ${rex.fix}`);
   say(paint(1, "\nStarting")); await writeUnits(home);
   if (!(await run("loginctl", "enable-linger")).ok) say("She will stop when you log out. To keep her on: sudo loginctl enable-linger " + (process.env.USER || ""));
@@ -167,11 +171,14 @@ async function configure([what, value]: string[]) {
   const plain = (key: string) => { const item = OWN[key]!, now = settings().env[item.key] || item.usual; return now === "true" ? "on" : now === "false" ? "off" : now; };
   if (!what) {
     const now = voiceNow(), up = await health(), copy = up && await api<{ enabled: boolean; account: string }>("/api/backup").catch(() => undefined);
-    const rows: [string, string, string][] = [["azure", "Her voice", now.endpoint ? `${now.model} at ${new URL(now.endpoint).hostname}` : "not set up"], ["copilot", "What she thinks with", (await models(run)).state === "ok" ? "signed in" : "not signed in"], ["backups", "Nightly encrypted copies in Azure", copy ? copy.enabled ? copy.account : "off" : "start her to see"], ...Object.keys(OWN).map((key): [string, string, string] => [key, OWN[key]!.about, plain(key)])];
-    for (const [key, about, state] of rows) say(`  ${paint(36, key.padEnd(11))}${about.padEnd(58)}${state}`); say(`\nChange one with: ${service} configure NAME [VALUE]\nHer model, workers, WhatsApp and looks are in the Mac app.`); return;
+    const rows: [string, string, string][] = [["azure", "Her voice", now.endpoint ? `${now.model} at ${new URL(now.endpoint).hostname}` : "not set up"], ["login", "The AI accounts she can think with", (await accounts().catch(() => [])).map(account => account.name).join(", ") || "none"], ["backups", "Nightly encrypted copies in Azure", copy ? copy.enabled ? copy.account : "off" : "start her to see"], ...Object.keys(OWN).map((key): [string, string, string] => [key, OWN[key]!.about, plain(key)])];
+    for (const [key, about, state] of rows) say(`  ${paint(36, key.padEnd(11))}${about.padEnd(58)}${state}`); say(`\nChange one with: ${service} configure NAME [VALUE]\nHer models, workers, WhatsApp and looks are in the Mac app.`); return;
   }
   if (what === "azure") { await signedIn(); const found = await chooseVoice(true); if (found) await keepVoice(found); else say("Nothing changed."); if (packaged && await health() && !(await api<{ ready: boolean }>("/api/backup")).ready && await yes("Set up nightly encrypted backups in Azure too?")) await setUpBackups(); return; }
-  if (what === "copilot") { if (!login()) throw new Stop("Not signed in."); await chooseModels(); if (packaged && await health()) { await restart(); say(await healthy(release.version, 60) ? "Signed in, and she is running with it." : "Signed in. Look at: thea logs"); } return; }
+  if (what === "login") {
+    if (!await login(value)) throw new Stop("Not signed in."); if (packaged && await health()) { await restart(); await healthy(release.version, 60); }
+    say(`${(await models()).detail}. Choose her model in the Mac app, under Server.`); return;
+  }
   if (what === "backups") { await signedIn(); await setUpBackups(); return; }
   const item = OWN[what]; if (!item) throw new Stop(`There is nothing called ${what}. See: ${service} configure`);
   if (value === undefined) { say(`${plain(what)}\n\n${item.about}. Change it with: ${service} configure ${what} VALUE`); return; }

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { statfs } from "node:fs/promises";
 import { checkFoundry } from "@thea/voice";
+import { accounts, type Account } from "@thea/brain";
 
 /** "fail" stops Thea. "off" means she runs without that part. */
 export interface Check { id: string; name: string; state: "ok" | "off" | "fail"; detail: string; fix?: string }
@@ -21,10 +22,10 @@ export async function azure(run: Run): Promise<Check> {
   let name = ""; try { name = String(JSON.parse(account.out).name); } catch { /* The name is only for show. */ }
   return { ...base, state: "ok", detail: name ? `Signed in, using ${name}` : "Signed in" };
 }
-export async function models(run: Run): Promise<Check> {
-  const base = { id: "models", name: "GitHub Copilot" }, found = await run(pi(), "auth", "check", "--provider", "github-copilot");
-  if (found.missing) return { ...base, state: "off", detail: "Pi is not installed.", fix: "Install Pi, then run: pi auth login github-copilot" };
-  return found.ok ? { ...base, state: "ok", detail: "Signed in" } : { ...base, state: "off", detail: "Not signed in, so she cannot think or act.", fix: "Run: thea configure copilot" };
+/** Any account will do: she uses whatever Pi is signed in to. */
+export async function models(ask = accounts): Promise<Check> {
+  const base = { id: "models", name: "Thinking" }, found = await ask().catch(() => []);
+  return found.length ? { ...base, state: "ok", detail: `Signed in to ${found.map(account => account.name).join(", ")}` } : { ...base, state: "off", detail: "Not signed in to any AI model, so she cannot think or act.", fix: "Run: thea configure login" };
 }
 export async function workers(run: Run): Promise<Check> {
   const base = { id: "workers", name: "Background workers" }, rex = await run("rex", "--autostart=false", "ls", "--json");
@@ -62,10 +63,10 @@ export function live(health: Health | undefined, start = "thea start"): Check[] 
       }[net?.state || ""] || { detail: "Off, so only this machine can reach her.", fix: "Run: thea configure tailscale on" }) },
   ];
 }
-export async function checks(options: { home: string; voice: { endpoint: string; model: string; signIn: string }; health?: Health; run?: Run; start?: string }): Promise<Check[]> {
+export async function checks(options: { home: string; voice: { endpoint: string; model: string; signIn: string }; health?: Health; run?: Run; accounts?: () => Promise<Account[]>; start?: string }): Promise<Check[]> {
   const go = options.run || run, cli = options.voice.signIn === "azure-cli" || !options.voice.signIn;
-  const [space, account, copilot, rex, code] = await Promise.all([disk(existsSync(options.home) ? options.home : "/"), cli ? azure(go) : undefined, models(go), workers(go), git(go)]);
+  const [space, account, thinking, rex, code] = await Promise.all([disk(existsSync(options.home) ? options.home : "/"), cli ? azure(go) : undefined, models(options.accounts), workers(go), git(go)]);
   // Without a sign-in the voice check could only repeat the same problem.
   const talk = account && account.state !== "ok" ? undefined : await voice(options.voice);
-  return [space, account, talk, copilot, rex, code, ...live(options.health, options.start)].filter((check): check is Check => !!check);
+  return [space, account, talk, thinking, rex, code, ...live(options.health, options.start)].filter((check): check is Check => !!check);
 }

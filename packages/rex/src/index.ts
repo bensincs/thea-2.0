@@ -6,7 +6,7 @@ export class Rex {
  async command(...args:string[]){const result=await exec("rex",["--autostart=false",...args],{timeout:15000,maxBuffer:2*1024*1024});return result.stdout;}
  async start(options:{label:string;cwd:string;model:string;thinking:string;extension:string;config:string}):Promise<WorkerRef>{
   const pi=process.env.THEA_PI||(await exec("which",["pi"])).stdout.trim();
-  const data=JSON.parse(await this.command("new",options.label,"--cwd",options.cwd,"--shell=none","--env","PATH","--env","THEA_WORKER_CONFIG="+options.config,"--json","--",pi,"--approve","--provider","github-copilot","--model",options.model,"--thinking",options.thinking,"--extension",options.extension,"--tools","+report_status,+ask_thea,+ask_ben,+create_subtask,+finish_job"));
+  const data=JSON.parse(await this.command("new",options.label,"--cwd",options.cwd,"--shell=none","--env","PATH","--env","THEA_WORKER_CONFIG="+options.config,"--json","--",pi,"--approve","--model",options.model,"--thinking",options.thinking,"--extension",options.extension,"--tools","+report_status,+ask_thea,+ask_ben,+create_subtask,+finish_job"));
   const sessionId=data.session_id,blockId=data.initial_windows?.[0]?.block_ids?.[0];
   if(typeof sessionId!=="string"||typeof blockId!=="string"||blockId===process.env.REX_BLOCK)throw new Error("Rex returned invalid worker IDs.");
   return{sessionId,blockId};

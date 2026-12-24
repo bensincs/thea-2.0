@@ -176,7 +176,7 @@ export class VoiceService {
       }catch(error){
         this.store.answered(active.id,id,"uncertain");
         if(active.closed&&active.moving)await this.follow(active,id,"That request could not be finished. Check before repeating it.");
-        else if(!active.closed)await this.comment(active,id,this.brain?(this.brain.health().message||"Pi could not answer. Check the Copilot login and model on the health page."):"The request failed.").catch(()=>this.ended(active));
+        else if(!active.closed)await this.comment(active,id,this.brain?(this.brain.health().message||"Pi could not answer. Check the model's sign-in on the server."):"The request failed.").catch(()=>this.ended(active));
       }finally{active.requests.delete(requestId);this.active?.requests.delete(requestId);}
     })();
     active.tasks.add(task);void task.finally(()=>active.tasks.delete(task)).catch(()=>{});

@@ -7,7 +7,7 @@ const exec=promisify(execFile);
 const FIRST=["Hello there.","You can call me Priya.","I'm vegetarian by the way, and my daughter Asha starts school in September.","Could you keep your answers really short with me? I hate waffle.","What should I cook tonight?"];
 const LATER=["Hi. What is my daughter called?","Actually, I eat fish now."];
 main(async()=>{
- if(!process.argv.includes("--run"))throw new Error("--run makes two billable Foundry voice sessions and several Copilot requests.");
+ if(!process.argv.includes("--run"))throw new Error("--run makes two billable Foundry voice sessions and several model requests.");
  const dir=await mkdtemp(join(tmpdir(),"thea-memory-")),store=new Store(":memory:"),identity=new Identity(store),approvals=new Approvals(store);
  const brain=new Brain(required("THEA_BRAIN_MODEL"),process.env.THEA_BRAIN_THINKING||"low",()=>sdkDriver({cwd:dir,sessionDir:join(dir,"brain"),model:required("THEA_BRAIN_MODEL"),thinking:process.env.THEA_BRAIN_THINKING||"low",approvals,mcp:false,identity}));
  identity.mayLearn=()=>brain.conversing();

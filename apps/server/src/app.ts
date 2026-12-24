@@ -42,7 +42,7 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data));
 }
-export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"models">;releaseId?:string;version?:string;checks?:(health:Health)=>Promise<Check[]>;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
+export function createApp(options: { dbPath: string; transport: Transport; trial?:boolean;iconsDir?:string;tunnel?:TunnelOptions;backups?:{source:Source;defaults:{account?:string;recipient?:string};vault:(account:string,signIn:string)=>Vault};live?:{defaults:Live}&Pick<Appliers,"checkVoice"|"accounts"|"full">;releaseId?:string;version?:string;checks?:(health:Health)=>Promise<Check[]>;evolution?:EvolutionOptions; whatsapp?:{dir:string;first:WhatsAppSettings};whatsappTransport?:TextTransport; publicOrigin?: string; leaseMs?: number;voicePolicy?:VoicePolicy; log?: (event: string, code: string) => void; autonomy?:AutonomyOptions;dispatcher?:DispatcherConfig;board?:BoardConfig;boardAdapter?:Board;repos?:Record<string,string>;brainFactory?: (approvals:Approvals, changed:(health:ReturnType<BrainPort["health"]>)=>void,jobs?:Jobs,evolution?:Evolution,identity?:Identity,schedules?:Schedules,live?:Live,style?:Style,whiteboard?:WhiteboardPort)=>BrainPort }) {
   if(options.trial&&(options.brainFactory||options.board||options.boardAdapter||options.dispatcher||options.whatsapp||options.tunnel||options.backups||options.evolution||options.autonomy?.enabled))throw new Error("Trial must disable all live integrations.");
   const store = new Store(options.dbPath);
   const listeners = new Set<(event: ServerEvent) => void>();
@@ -56,7 +56,7 @@ export function createApp(options: { dbPath: string; transport: Transport; trial
   const whiteboard = new Whiteboard(store, new Icons(options.iconsDir)); whiteboard.changed = data => publish({ type: "whiteboard", data });
   style.changed = data => publish({ type: "style", data });
   const settings = options.live && new Settings(store, options.live.defaults, {
-    checkVoice: options.live.checkVoice, models: options.live.models,
+    checkVoice: options.live.checkVoice, accounts: options.live.accounts, full: options.live.full,
     async applyBrain(live) {
       if (!brain?.change) throw new SettingError("The brain is not connected.", 503);
       try { await brain.change(live.brainModel, live.brainThinking); } catch (error) { throw new SettingError(error instanceof Error ? error.message : "That model could not start.", 409); }

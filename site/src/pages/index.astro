@@ -1,5 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
+import Call from '../components/Call.astro';
 import Clip from '../components/Clip.astro';
 import Thea from '../components/Thea.astro';
 import Command from '../components/Command.astro';
@@ -27,8 +28,8 @@ const more = [
       <h2>Bring her to the meeting</h2>
       <p>She joins Teams or Zoom with her own microphone and speaker, and stands in your room on camera. She stays quiet until someone says her name. Anyone can ask her a question, but only you can tell her to do something.</p>
     </div>
-    <div class="film"><Clip name="room" label="A video call. A woman sits at her desk, and Thea stands on the rug behind her. A plan for a new shop appears on a whiteboard on the wall, and Thea says: We open on the ninth." width={2560} height={1440} /></div>
-    <p class="note">The person is made up. Thea, the whiteboard and her words are drawn into the picture by the Mac app, as they are on a real webcam.</p>
+    <Call />
+    <p class="note">The call and the people are made up. Thea, the whiteboard and her words are drawn into the picture by the Mac app, as they are on a real webcam.</p>
   </section>
 
   <section class="wrap show">
@@ -61,8 +62,8 @@ const more = [
     <div>
       <p><strong>She can do anything your account can.</strong> That is what makes her useful. It is also the risk, and she is not in a sandbox.</p>
       <p><strong>There is no password.</strong> She lives on your private Tailscale network, never the open internet. Anyone on that network can use her. So can any number you allow on WhatsApp.</p>
-      <p><strong>Your data stays on your server, except what the models need.</strong> Your voice goes to your own Azure account, and what she reads while working goes to GitHub Copilot.</p>
-      <p><strong>Thea is free. Those two services are not.</strong> Azure charges for calls, and GitHub for Copilot.</p>
+      <p><strong>Your data stays on your server, except what the models need.</strong> Your voice goes to your own Azure account, and what she reads while working goes to the AI account you choose for her.</p>
+      <p><strong>Thea is free. Those two services are not.</strong> Azure charges for calls, and your AI provider for her thinking.</p>
     </div>
   </section>
 

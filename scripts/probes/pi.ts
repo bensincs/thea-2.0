@@ -4,6 +4,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { required } from "./common.js";
+import { findModel, usualProvider } from "../../packages/brain/src/models.js";
 
 export function thinking(name: string) {
   const level = process.env[name] || "low";
@@ -12,17 +13,17 @@ export function thinking(name: string) {
   return level as "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 }
 
-export async function copilotRuntime() {
+export async function piRuntime() {
   const runtime = await ModelRuntime.create();
-  const available = (await runtime.getAvailable()).filter(m => m.provider === "github-copilot");
-  if (!available.length) throw new Error("No Copilot models available. Run Pi /login github-copilot as this user.");
+  const available = await runtime.getAvailable();
+  if (!available.length) throw new Error("Pi is not signed in to anything. Run pi auth login as this user.");
   return { runtime, available };
 }
 
 export async function createProbeBrain(modelId = required("THEA_BRAIN_MODEL")) {
-  const { runtime, available } = await copilotRuntime();
-  const model = available.find(m => m.id === modelId);
-  if (!model) throw new Error(`Copilot model ${modelId} unavailable. Available: ${available.map(m => m.id).join(", ")}`);
+  const { runtime, available } = await piRuntime();
+  const model = findModel(modelId, available, usualProvider(process.cwd()));
+  if (!model) throw new Error(`Model ${modelId} unavailable. Available: ${available.map(m => m.id).join(", ")}`);
   const cwd = process.cwd();
   const agentDir = getAgentDir();
   let resources: { instructions: string[]; skills: string[]; extensions: string[] };
@@ -72,7 +73,7 @@ export async function timedPrompt(session: Awaited<ReturnType<typeof createProbe
     await session.prompt(prompt);
     if (timedOut) throw new Error("Pi request timed out.");
     const answer = session.getLastAssistantText();
-    if (!answer?.trim()) throw new Error("Pi returned no answer. Check Copilot login and model availability.");
+    if (!answer?.trim()) throw new Error("Pi returned no answer. Check its sign-in and model availability.");
     return { answer, firstOutputMs, totalMs: performance.now() - start };
   } finally { clearTimeout(timer); unsubscribe(); }
 }

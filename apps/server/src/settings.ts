@@ -1,4 +1,5 @@
 import type { Store } from "@thea/db";
+import type { Account } from "@thea/brain";
 
 export class SettingError extends Error { constructor(message: string, readonly status = 400) { super(message); } }
 export const SIGN_INS = ["azure-cli", "managed-identity", "default"] as const;
@@ -16,7 +17,10 @@ export interface Appliers {
   /** Restarts the brain with these, or keeps the old one and throws. */
   applyBrain?(live: Live): Promise<void>;
   apply?(live: Live): void;
-  models?(): Promise<string[]>;
+  /** What Pi is signed in to, with the models each account can use. */
+  accounts?(): Promise<Account[]>;
+  /** Turns a bare model name, as older settings have, into provider/model. */
+  full?(model: string): string;
 }
 const VOICE = ["foundryEndpoint", "voiceModel", "azureSignIn"] as const, BRAIN = ["brainModel", "brainThinking"] as const;
 /** Her Azure token is sent to this address, so it must really be Azure. */
@@ -26,17 +30,19 @@ export function foundryEndpoint(value: string): string {
   return url.origin;
 }
 export class Settings {
-  private saved: Partial<Live>; private changing: Promise<unknown> = Promise.resolve(); private known?: { at: number; models: string[] };
+  private saved: Partial<Live>; private changing: Promise<unknown> = Promise.resolve(); private known?: { at: number; accounts: Account[] };
   constructor(private store: Store, private defaults: Live, private appliers: Appliers = {}) {
     const row = store.db.prepare("SELECT value FROM settings WHERE key='live'").get(); this.saved = row ? JSON.parse(String(row.value)) : {};
   }
-  values(): Live { return { ...this.defaults, ...this.saved }; }
-  private async models(): Promise<string[]> {
-    if (!this.appliers.models) return [];
-    if (!this.known || Date.now() - this.known.at > 10 * 60_000) this.known = { at: Date.now(), models: (await this.appliers.models()).sort() };
-    return this.known.models;
+  private whole(saved: Partial<Live>): Live { const now = { ...this.defaults, ...saved }, full = this.appliers.full; return full ? { ...now, brainModel: full(now.brainModel), workerModel: full(now.workerModel) } : now; }
+  values(): Live { return this.whole(this.saved); }
+  private async accounts(): Promise<Account[]> {
+    if (!this.appliers.accounts) return [];
+    // Short, so signing in to something new shows up soon.
+    if (!this.known || Date.now() - this.known.at > 30_000) this.known = { at: Date.now(), accounts: await this.appliers.accounts() };
+    return this.known.accounts;
   }
-  async view() { return { values: this.values(), changed: Object.keys(this.saved), models: await this.models().catch(() => []), thinking: THINKING, signIns: SIGN_INS }; }
+  async view() { const accounts = await this.accounts().catch(() => []); return { values: this.values(), changed: Object.keys(this.saved), accounts, models: accounts.flatMap(account => account.models.map(model => model.id)), thinking: THINKING, signIns: SIGN_INS }; }
   /** Null puts a setting back to its starting value. Nothing is kept unless all of it works. */
   update(input: Record<string, unknown>): Promise<void> { const next = this.changing.then(() => this.change(input), () => this.change(input)); this.changing = next.catch(() => {}); return next; }
   private async change(input: Record<string, unknown>) {
@@ -45,7 +51,7 @@ export class Settings {
       if (!Object.hasOwn(this.defaults, key)) throw new SettingError(`There is no setting called ${key.slice(0, 40)}.`);
       if (value === null) delete saved[key]; else saved[key] = await this.valid(key as keyof Live, value);
     }
-    const next = { ...this.defaults, ...saved } as Live, differs = (keys: readonly (keyof Live)[]) => keys.some(key => next[key] !== before[key]);
+    const next = this.whole(saved as Partial<Live>), differs = (keys: readonly (keyof Live)[]) => keys.some(key => next[key] !== before[key]);
     if (input.workersEnabled === true && !next.workerModel) throw new SettingError("Choose a model for workers first.");
     if (differs(VOICE)) { if (!next.foundryEndpoint || !next.voiceModel) throw new SettingError("Enter both the Foundry address and the voice model."); await this.appliers.checkVoice?.(next); }
     // Last, because it is the only step that changes anything while being tried.
@@ -67,7 +73,10 @@ export class Settings {
       case "azureSignIn": return oneOf(SIGN_INS, "Azure sign-in");
       case "voiceIdleMinutes": return whole("Minutes of silence", 1, 30);
       case "brainThinking": case "workerThinking": return oneOf(THINKING, "Thinking");
-      case "brainModel": case "workerModel": { const id = text("a model", /^[\w.:/-]{1,80}$/), models = await this.models(); if (models.length && !models.includes(id)) throw new SettingError(`${id} is not available to this GitHub Copilot account.`); return id; }
+      case "brainModel": case "workerModel": {
+        const id = text("a model", /^[\w.:/@+-]{1,160}$/), models = (await this.accounts()).flatMap(account => account.models.map(model => model.id)), full = this.appliers.full?.(id) ?? id;
+        if (models.length && !models.includes(full)) throw new SettingError(`${id} is not available to any account Pi is signed in to.`); return full;
+      }
       case "workerLimit": return whole("Workers at once", 1, 4);
       case "autonomyPerHour": return whole("Runs an hour", 1, 1000);
       case "workersEnabled": case "autonomyEnabled": if (typeof value !== "boolean") throw new SettingError("Expected on or off."); return value;

@@ -25,7 +25,7 @@ main(async () => {
   const piExecutable = (await exec("which", ["pi"])).stdout.trim();
   const created = JSON.parse(await rex(
     "new", `thea-probe-${randomUUID().slice(0, 8)}`, "--cwd", process.cwd(), "--keep-open", "--shell=none", "--env", "PATH", "--json", "--",
-    piExecutable, "--provider", "github-copilot", "--model", model, "--thinking", thinking("THEA_WORKER_THINKING"),
+    piExecutable, "--model", model, "--thinking", thinking("THEA_WORKER_THINKING"),
     "--no-extensions", "--no-mcp", "--no-tools", "--no-session",
   ));
   const { sessionId, blockId } = workerIds(created, identity.block_id);

@@ -6,7 +6,7 @@ import {initializeBoard,startVikunja,Vikunja} from "@thea/vikunja";import {Rex} 
 import {createApp} from "../../apps/server/src/app.js";import {main,saveReport} from "./common.js";
 const exec=promisify(execFile);
 main(async()=>{
- if(!process.argv.includes("--run"))throw new Error("--run starts and prompts two disposable normal interactive Pi workers in Rex, using Copilot.");
+ if(!process.argv.includes("--run"))throw new Error("--run starts and prompts two disposable normal interactive Pi workers in Rex, using your models.");
  const model=process.env.THEA_WORKER_MODEL||"gpt-6.1-sol";
  const dir=await mkdtemp(join(tmpdir(),"thea-workers-")),repo=join(dir,"repo");
  await import("node:fs/promises").then(fs=>fs.mkdir(repo));

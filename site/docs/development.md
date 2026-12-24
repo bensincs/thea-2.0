@@ -20,7 +20,7 @@ order: 7
 ## Running her from source
 
 Only for working on her: to use her, [install her](../src/pages/install.astro). It needs Node 24 or later, Go, the Azure CLI, and
-[Pi](https://github.com/earendil-works/pi) signed in with `pi auth login github-copilot`.
+[Pi](https://github.com/earendil-works/pi) signed in to any AI account with `pi auth login`.
 
 ```sh
 git clone https://github.com/OWNER/REPO.git thea && cd thea
@@ -137,7 +137,7 @@ bash deploy/azure/deploy.sh apply                                 # shows it aga
 
 ## Probes
 
-Live checks against real services. They ask for `--run`, because **most cost money** (Copilot requests, or Foundry
+Live checks against real services. They ask for `--run`, because **most cost money** (model requests, or Foundry
 audio). Load `.env` first: `set -a; . ./.env; set +a`.
 
 | `scripts/probes/…` | Checks |

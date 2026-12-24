@@ -15,7 +15,7 @@ export default function worker(pi:ExtensionAPI){
  }
  const content=(value:unknown)=>({content:[{type:"text" as const,text:typeof value==="string"?value:JSON.stringify(value)}],details:{}});
  pi.on("session_start",async(_event,ctx)=>{
-  if(ctx.model?.provider!=="github-copilot"||ctx.model.id!==config.model){pi.setActiveTools([]);await report("progress",{text:"Configured worker model is unavailable; refusing a fallback."}).catch(()=>{});return;}
+  if(!ctx.model||![ctx.model.provider+"/"+ctx.model.id,ctx.model.id].includes(config.model)){pi.setActiveTools([]);await report("progress",{text:"Configured worker model is unavailable; refusing a fallback."}).catch(()=>{});return;}
   ready=true;
   await report("boot",{phase,tools:pi.getActiveTools()}).catch(()=>{});
   timer=setInterval(()=>{if(!finished)void report("heartbeat",{phase}).catch(()=>{});},10000);timer.unref();

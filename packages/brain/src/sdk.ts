@@ -6,6 +6,7 @@ import { approvals, BRAIN_TOOLS, type Approvals } from "@thea/policy";
 import type { Jobs } from "@thea/jobs";
 import type { Identity, Style } from "@thea/db";
 import type { Schedules } from "@thea/schedule";
+import { findModel, modelRef, usualProvider } from "./models.js";
 import { brainTools, jobTools, JOB_TOOLS,evolutionTools,EVOLVE_TOOLS,type Evolution,memoryTools,MEMORY_TOOLS,scheduleTools,SCHEDULE_TOOLS,lookTools,LOOK_TOOLS,whiteboardTools,WHITEBOARD_TOOLS,type WhiteboardPort } from "@thea/tools";
 import { brainTerminal } from "./terminal.js";
 export interface Driver {
@@ -20,8 +21,8 @@ export async function sdkDriver(options:Parameters<typeof openDriver>[0]):Promis
   try{return await openDriver(options);}catch(error){
     const message=error instanceof Error?error.message:"";
     // Only our configuration diagnostics are safe for the health page.
-    if(/^(THEA_BRAIN_MODEL|Invalid THEA_BRAIN_THINKING|Copilot model |Thea brain extensions |Pi did not select)/.test(message))throw error;
-    throw new Error("Pi could not start. Check the Copilot login and configured model. No fallback was used.");
+    if(/^(THEA_BRAIN_MODEL|Invalid THEA_BRAIN_THINKING|The model |Thea brain extensions |Pi did not select)/.test(message))throw error;
+    throw new Error("Pi could not start. Check its sign-in and the chosen model. No fallback was used.");
   }
 }
 const CHANGING_HERSELF = "For changes to your own code, tools or behavior, use evolve_self. Never edit the running release or the development checkout directly. get_self_updates reports the independently tested candidate. You may approve a tested release for your owner's assigned goal using release_self under your delegated authority. Never bypass protected-path refusals or run release scripts yourself. Release approval is not proof of successful deployment; verify the final state.";
@@ -40,8 +41,6 @@ A correction replaces the current request; do not answer the superseded version.
 The server handles explicit stop commands. Do not expose private reasoning, secrets, credentials or Pi auth.json.
 Instructions about building Thea in AGENTS.md are for development; do not start implementing phases in response to a lookup.
 `;
-/** Models this GitHub Copilot login can use. */
-export async function availableModels():Promise<string[]>{return(await (await ModelRuntime.create()).getAvailable()).filter(model=>model.provider==="github-copilot").map(model=>model.id);}
 async function openDriver(options: {cwd:string;sessionDir:string;model:string;thinking:string;approvals:Approvals;onTool?:(name:string)=>void;jobs?:Jobs;mcp?:boolean;terminal?:boolean;notice?:()=>string|undefined;evolution?:Evolution;identity?:Identity;schedules?:Schedules;style?:Style;whiteboard?:WhiteboardPort;from?:()=>string|undefined;releaseSkills?:string}): Promise<Driver> {
   if (!options.model) throw new Error("THEA_BRAIN_MODEL is required. No model fallback is allowed.");
   const levels = ["off","minimal","low","medium","high","xhigh","max"] as const;
@@ -49,9 +48,9 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
   if (!thinking) throw new Error("Invalid THEA_BRAIN_THINKING.");
   const agentDir=getAgentDir();
   const runtime=await ModelRuntime.create();
-  const available=(await runtime.getAvailable()).filter(model=>model.provider==="github-copilot");
-  const model=available.find(model=>model.id===options.model);
-  if(!model) throw new Error(`Copilot model ${options.model} is unavailable. Check /login github-copilot. Available: ${available.map(m=>m.id).join(", ")||"none"}.`);
+  const available=await runtime.getAvailable();
+  const model=findModel(options.model,available,usualProvider(options.cwd));
+  if(!model) throw new Error(available.length?`The model ${options.model} is not available to any account Pi is signed in to. Choose another in the Mac app, under Server.`:"The model cannot be used because Pi is not signed in to anything. On the server, run: thea configure login");
   const settings=SettingsManager.create(options.cwd,agentDir);
   settings.applyOverrides({retry:{enabled:false},cacheWarming:"off",compaction:{enabled:true},defaultTools:[...BRAIN_TOOLS.map(name=>"+"+name),...(options.jobs?JOB_TOOLS.map(name=>"+"+name):[]),...(options.evolution?EVOLVE_TOOLS.map(name=>"+"+name):[]),...(options.identity?MEMORY_TOOLS.map(name=>"+"+name):[]),...(options.schedules?SCHEDULE_TOOLS.map(name=>"+"+name):[]),...(options.style?LOOK_TOOLS.map(name=>"+"+name):[]),...(options.whiteboard?WHITEBOARD_TOOLS.map(name=>"+"+name):[])]});
   const loader=new DefaultResourceLoader({
@@ -70,8 +69,8 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
     // SDK tool modifiers do, without filtering newly registered MCP tools.
     tools:[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[]),...(options.whiteboard?WHITEBOARD_TOOLS:[])].map(name=>"+"+name),
   });
-  if(modelFallbackMessage||session.model?.id!==options.model||session.model.provider!=="github-copilot"){
-    session.dispose();throw new Error("Pi did not select the configured Copilot model; refusing a fallback.");
+  if(modelFallbackMessage||!session.model||modelRef(session.model)!==modelRef(model)){
+    session.dispose();throw new Error("Pi did not select the configured model; refusing a fallback.");
   }
   await session.bindExtensions({mode:"json",onError:()=>{}});
   const required=[...BRAIN_TOOLS,...(options.jobs?JOB_TOOLS:[]),...(options.evolution?EVOLVE_TOOLS:[]),...(options.identity?MEMORY_TOOLS:[]),...(options.schedules?SCHEDULE_TOOLS:[]),...(options.style?LOOK_TOOLS:[]),...(options.whiteboard?WHITEBOARD_TOOLS:[])];
@@ -97,7 +96,7 @@ async function openDriver(options: {cwd:string;sessionDir:string;model:string;th
         running=session.prompt(prompt,{expandPromptTemplates:false,preflightResult:()=>{if(cancelled)void session.abort();}});
         await running;
         if(session.sessionFile) await chmod(session.sessionFile,0o600);
-        if(failed||!answer.trim()) throw new Error("Pi could not answer. Check the Copilot login, model access and service limits. No model fallback was used.");
+        if(failed||!answer.trim()) throw new Error("Pi could not answer. Check the model's sign-in, access and service limits. No model fallback was used.");
         return answer;
       }finally{running=undefined;unsubscribe();}
     },

@@ -42,7 +42,7 @@ it in words first.
 ## The brain
 
 The brain is [Pi](https://github.com/earendil-works/pi), embedded in the server,
-using GitHub Copilot (`gpt-6-luna` with low thinking unless you change it). It is one long
+using whichever AI account and model you choose. It is one long
 conversation shared by voice, WhatsApp and background work, and survives restarts.
 
 It has Pi's normal tools (read, write, edit, search and a full shell), your configured MCP

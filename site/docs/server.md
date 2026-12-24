@@ -37,7 +37,7 @@ start within a minute, the old version and that copy come back.
 | Command | What it does |
 | --- | --- |
 | `thea configure azure` | Picks a voice model you have, or creates one. [What it creates](azure.md) |
-| `thea configure copilot` | Signs in to GitHub Copilot, which she thinks with |
+| `thea configure login` | Signs in to [an AI account](#what-she-thinks-with), which she thinks with |
 | `thea configure backups` | Creates private storage and turns on nightly backups |
 | `thea configure tailscale off` | Keeps her to this machine only; `on` lets your devices reach her |
 | `thea configure name NAME` | Her name on your Tailscale network |
@@ -54,6 +54,17 @@ there need no restart, and are saved only once they work:
 | Brain: model and thinking | At once; the conversation continues |
 | Workers: on or off, model, thinking, how many at once (1 to 4) | New jobs |
 | Following up by herself, and how often | At once |
+
+## What she thinks with
+
+Her brain and her workers use [Pi](https://github.com/earendil-works/pi), so any account Pi can sign in to will do: Anthropic, OpenAI,
+GitHub Copilot, OpenRouter, xAI and more, or an API key for many others. A model of your own works too, through Pi's `models.json`.
+
+`thea configure login` shows the list and signs in. If you already use Pi on that machine, she uses the accounts you have. You can have
+several, and choose a model from any of them in the Mac app, under **Server**. Her brain and her workers can use different ones.
+
+Until you choose, she uses the model Pi would. For quick answers aloud, a small, fast model suits her brain best. She never switches to another
+account or model by herself.
 
 ## Voice: Microsoft Foundry
 

@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { Store } from "@thea/db";
 import { foundryEndpoint, Settings, type Appliers, type Live } from "./settings.js";
 
-const defaults: Live = { foundryEndpoint: "https://first.openai.azure.com", voiceModel: "live", azureSignIn: "azure-cli", voiceIdleMinutes: 2, brainModel: "small", brainThinking: "low", workersEnabled: true, workerModel: "big", workerThinking: "high", workerLimit: 2, autonomyEnabled: true, autonomyPerHour: 120 };
+const defaults: Live = { foundryEndpoint: "https://first.openai.azure.com", voiceModel: "live", azureSignIn: "azure-cli", voiceIdleMinutes: 2, brainModel: "one/small", brainThinking: "low", workersEnabled: true, workerModel: "two/big", workerThinking: "high", workerLimit: 2, autonomyEnabled: true, autonomyPerHour: 120 };
 function fixture(appliers: Appliers = {}) {
   const store = new Store(":memory:"), log: string[] = [];
-  const make = (start = defaults) => new Settings(store, start, { async models() { return ["small", "big"]; }, async checkVoice(live) { log.push("voice " + live.foundryEndpoint + " " + live.voiceModel); }, async applyBrain(live) { log.push("brain " + live.brainModel + " " + live.brainThinking); }, apply() { log.push("apply"); }, ...appliers });
+  const make = (start = defaults) => new Settings(store, start, { async accounts() { return [{ id: "one", name: "One", models: [{ id: "one/small", name: "Small" }] }, { id: "two", name: "Two", models: [{ id: "two/big", name: "Big" }] }]; }, full: model => ({ small: "one/small", big: "two/big" })[model] ?? model, async checkVoice(live) { log.push("voice " + live.foundryEndpoint + " " + live.voiceModel); }, async applyBrain(live) { log.push("brain " + live.brainModel + " " + live.brainThinking); }, apply() { log.push("apply"); }, ...appliers });
   return { store, log, make, settings: make() };
 }
 test("changes are checked, applied at once, kept over a restart, and can be put back", async () => {
@@ -33,5 +33,13 @@ test("a new server says what is missing", async () => {
     const fresh = f.make({ ...defaults, foundryEndpoint: "", voiceModel: "", brainModel: "", workerModel: "", workersEnabled: false });
     await assert.rejects(fresh.update({ foundryEndpoint: "https://my.openai.azure.com" }), /both/); await assert.rejects(fresh.update({ workersEnabled: true }), /model for workers/);
     await fresh.update({ foundryEndpoint: "https://my.openai.azure.com", voiceModel: "live", brainModel: "small", workersEnabled: true, workerModel: "big" }); assert.equal(fresh.values().workersEnabled, true);
+  } finally { f.store.close(); }
+});
+test("her models can come from any account, and older bare names still work", async () => {
+  const f = fixture(); try {
+    const old = f.make({ ...defaults, brainModel: "small", workerModel: "big" }); assert.equal(old.values().brainModel, "one/small"); assert.equal(old.values().workerModel, "two/big");
+    await f.settings.update({ brainModel: "two/big" }); assert.deepEqual(f.log, ["brain two/big low", "apply"]); await f.settings.update({ workerModel: "small" }); assert.equal(f.settings.values().workerModel, "one/small");
+    const view = await f.settings.view(); assert.deepEqual(view.accounts.map(account => account.name), ["One", "Two"]); assert.deepEqual(view.models, ["one/small", "two/big"]);
+    await assert.rejects(f.settings.update({ brainModel: "three/huge" }), /any account/);
   } finally { f.store.close(); }
 });

@@ -1,7 +1,8 @@
 import type { BrainPort, BrainHealth, BrainRequest, BrainResult } from "@thea/shared";
 import { redact } from "@thea/policy";
 import type { Driver } from "./sdk.js";
-export { availableModels, sdkDriver, type Driver } from "./sdk.js";
+export { sdkDriver, type Driver } from "./sdk.js";
+export { accounts, findModel, modelRef, providers, usualModel, usualProvider, type Account } from "./models.js";
 export { Supervisor,type AutonomyOptions } from "./supervisor.js";
 
 export function prompt(request:BrainRequest,context="The job board is not configured."):string{
@@ -79,7 +80,7 @@ export class Brain implements BrainPort {
           if(work.cancelled){work.item.resolve({status:"stopped"});this.update("ready");}
           else{
             this.status.login="error";
-            const message="Pi could not answer. Check the Copilot login, configured model and service limits. No fallback was used.";
+            const message="Pi could not answer. Check the model's sign-in and service limits. No fallback was used.";
             work.item.reject(new Error(message));this.update("error",message);
           }
         }finally{clearTimeout(timer);if(this.active===work)this.active=undefined;}

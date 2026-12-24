@@ -19,7 +19,7 @@ remembers what matters to you, works on jobs in the background, joins your meeti
 </picture>
 
 **Before you install her:** she can do anything your user account can, and there is no password. Anyone on her private
-network can use her. She needs an Azure subscription and GitHub Copilot, which cost money.
+network can use her. She needs an Azure subscription for her voice and an AI account to think with, which cost money.
 
 The Mac and iPhone apps cannot be downloaded yet; for now, [build them with Xcode](https://theaagent.app/docs/development/#building-the-apps).
 
