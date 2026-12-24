@@ -255,6 +255,7 @@ async function uninstall(args: string[]) {
   say(purge ? "Thea and everything she knew are gone from this machine." : `Thea is removed. Her memories and settings are still in ${home}; installing her again uses them.`); say("Remove her machine in the Tailscale admin console too. Anything in Azure is still there.");
 }
 async function status() {
+  if (packaged && !installed()) { say(`Thea ${release.version} is downloaded but not set up. To do that: ${service} start`); return; }
   const now = await health(); say(`Thea ${release.version}${packaged ? "" : " (source checkout)"}: ${now ? now.version === release.version ? "running" : `running ${now.version || "an older version"}` : "not running"}`);
   if (now?.tailscale?.address) say("https://" + now.tailscale.address); else if (now) await network(false);
   if (packaged && downloads()) { const next = await latest().catch(() => undefined); if (next && newer(next.version, release.version)) say(`Version ${next.version} is available: thea update`); }
