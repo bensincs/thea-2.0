@@ -18,9 +18,10 @@ const GROUP = "rg-thea";
 async function deploy(run: Run, root: string, what: "voice" | "backup", region: string, extra: string[]): Promise<Record<string, { value: string }> | undefined> {
   const me = await run("az", "ad", "signed-in-user", "show", "--query", "id", "--output", "tsv"); if (!me.ok) throw new Error("Azure did not say who is signed in. A person must sign in for this: az login");
   if (!(await run("az", "group", "show", "--name", GROUP)).ok && !(await run("az", "group", "create", "--name", GROUP, "--location", region)).ok) throw new Error(`Azure would not create the resource group ${GROUP}.`);
-  const made = spawnSync("az", ["deployment", "group", "create", "--resource-group", GROUP, "--name", "thea-" + what, "--template-file", join(root, `deploy/azure/${what}.json`), "--mode", "Incremental", "--parameters", `location=${region}`, `principalId=${me.out}`, ...extra, "--confirm-with-what-if", "--output", "none"], { stdio: "inherit" });
+  // Azure also reports success when the answer is no. A name of its own shows whether this one really ran.
+  const name = `thea-${what}-${Date.now()}`, made = spawnSync("az", ["deployment", "group", "create", "--resource-group", GROUP, "--name", name, "--template-file", join(root, `deploy/azure/${what}.json`), "--mode", "Incremental", "--parameters", `location=${region}`, `principalId=${me.out}`, ...extra, "--confirm-with-what-if", "--output", "none"], { stdio: "inherit" });
   if (made.status !== 0) return undefined;
-  const shown = await run("az", "deployment", "group", "show", "--resource-group", GROUP, "--name", "thea-" + what, "--query", "properties.outputs", "--output", "json"); return shown.ok ? JSON.parse(shown.out) : undefined;
+  const shown = await run("az", "deployment", "group", "show", "--resource-group", GROUP, "--name", name, "--query", "properties.outputs", "--output", "json"); return shown.ok ? JSON.parse(shown.out) : undefined;
 }
 /** A Foundry resource with one voice model. */
 export async function createVoice(run: Run, root: string, region: string): Promise<VoiceModel | undefined> {

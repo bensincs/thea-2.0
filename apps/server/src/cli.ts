@@ -83,7 +83,7 @@ async function setUpBackups() {
   const now = await api<{ ready: boolean; enabled: boolean; account: string }>("/api/backup");
   if (now.ready && !await yes(`Backups already go to ${now.account}. Start again with new storage and a new recovery key?`)) { if (!now.enabled) { await api("/api/backup", { enabled: true }); say("Backups are on."); } return; }
   const typed = await ask("Storage account to use, or Enter to create one: "); if (typed === undefined) throw new Stop("This needs answers, so run it in a terminal.");
-  const account = typed || await createBackupStorage(run, root, await region()); if (!account) return;
+  const account = typed || await createBackupStorage(run, root, await region()); if (!account) { say("Nothing changed."); return; }
   say("Making the first backup and a test restore…"); let key = "";
   for (let tries = 0; !key; tries++) try { key = (await api<{ key: string }>("/api/backup/setup", { account })).key; } catch (error) { if (typed || tries >= 20 || !/may not write/.test(String(error))) throw error; if (!tries) say("Waiting for Azure to allow it…"); await sleep(15_000); }
   say(`\nBackups are on, every night. This is your recovery key. It is shown once, and nothing can open the backups without it:\n\n  ${paint(1, key)}\n`); await ask("Save it somewhere safe, away from this machine. Press Enter when you have: ");
