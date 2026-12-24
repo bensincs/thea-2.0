@@ -1,6 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import Clip from '../components/Clip.astro';
+import Thea from '../components/Thea.astro';
 import Command from '../components/Command.astro';
 import { command, to } from '../site';
 const more = [
@@ -18,38 +19,36 @@ const more = [
       <Command code={command} />
       <p class="under">For a Linux machine that stays on. Then <code>thea start</code> sets her up. <a href={to('install/')}>What you need</a></p>
     </div>
-    <div class="her"><Clip name="thea" label="Thea, a small glass head floating above a round glass body, looking around" width={720} height={800} eager /></div>
+    <div class="her"><Thea width={440} height={495} alt="Thea, a small glass head floating above a round glass body, looking around" /></div>
   </section>
 
   <section class="wrap show">
-    <div class="film"><Clip name="jobs" label="The Today page. A job asks whether to include refunds, and the answer is typed in." width={1280} height={720} /></div>
-    <div class="say">
-      <h2>Hand her the long jobs</h2>
-      <p>Anything slow goes to a background worker. If it gets stuck, it asks her first. She only comes to you when the decision is yours.</p>
-      <p>When it finishes, she checks the result, then tells you at the next pause. <a href={to('docs/how-it-works/')}>How she works</a></p>
-    </div>
-  </section>
-
-  <section class="wrap show other">
-    <div class="film"><Clip name="whiteboard" label="Thea's whiteboard, with a hand-drawn diagram of how an order moves through a shop" width={1280} height={720} /></div>
-    <div class="say">
-      <h2>Ask her to draw it</h2>
-      <p>Diagrams, lists, tables and charts, on a whiteboard of her own. Ask for a change and only that part changes.</p>
-      <p>Save any of it as an Excalidraw file and carry on by hand.</p>
-    </div>
-  </section>
-
-  <section class="wrap show">
-    <div class="film"><img src={to('media/camera.jpg')} width="1280" height="781" loading="lazy" alt="The Camera page: Thea standing in a room, with switches for a banner, the whiteboard and captions" /></div>
     <div class="say">
       <h2>Bring her to the meeting</h2>
-      <p>She joins Teams or Zoom with her own microphone and speaker, and stands in the room on your webcam.</p>
-      <p>She stays quiet until someone says her name. Anyone can ask her a question. Only you can tell her to do something.</p>
+      <p>She joins Teams or Zoom with her own microphone and speaker, and stands in your room on camera. She stays quiet until someone says her name. Anyone can ask her a question, but only you can tell her to do something.</p>
     </div>
+    <div class="film"><Clip name="room" label="A video call. A woman sits at her desk, and Thea stands on the rug behind her. A plan for a new shop appears on a whiteboard on the wall, and Thea says: We open on the ninth." width={2560} height={1440} /></div>
+    <p class="note">The person is made up. Thea, the whiteboard and her words are drawn into the picture by the Mac app, as they are on a real webcam.</p>
+  </section>
+
+  <section class="wrap show">
+    <div class="say">
+      <h2>Hand her the long jobs</h2>
+      <p>Anything slow goes to a background worker. If it gets stuck, it asks her first, and she only comes to you when the decision is yours. When it finishes, she checks the result, then tells you. <a href={to('docs/how-it-works/')}>How she works</a></p>
+    </div>
+    <div class="film window"><Clip name="jobs" label="The Today page. A job asks whether to include refunds, the answer is typed in, and the job carries on." width={2360} height={1400} /></div>
+  </section>
+
+  <section class="wrap show">
+    <div class="say">
+      <h2>Ask her to draw it</h2>
+      <p>Diagrams, lists, tables and charts, on a whiteboard of her own. Ask for a change and only that part changes. Save any of it as an Excalidraw file and carry on by hand.</p>
+    </div>
+    <div class="film window"><Clip name="whiteboard" label="Thea's whiteboard with a plan for opening a shop. Gift cards are added to it." width={2360} height={1400} /></div>
   </section>
 
   <section class="wrap phone">
-    <div class="handset"><Clip name="phone" label="The iPhone app during a call, with mute, camera and end buttons" width={516} height={1082} /></div>
+    <div class="handset"><Clip name="phone" label="The iPhone app during a call, with mute, camera and end buttons" width={804} height={1748} /></div>
     <div>
       <h2>Then take the call with you</h2>
       <p>Start on your Mac and continue on your iPhone. Lock it, put it in your pocket and keep talking.</p>
@@ -68,7 +67,7 @@ const more = [
   </section>
 
   <section class="wrap end">
-    <div class="face"><Clip name="colours" label="Thea changing colour" width={560} height={560} /></div>
+    <div class="face"><Thea width={200} height={225} /></div>
     <h2>Set her up this afternoon</h2>
     <p>Download her, run <code>thea start</code>, and she asks for what she needs.</p>
     <a class="button" href={to('install/')}>Install Thea</a>
@@ -81,26 +80,23 @@ const more = [
   .lead { margin: 24px 0 32px; max-width: 34em; font-size: clamp(1.08rem, 1.6vw, 1.22rem); color: var(--soft); }
   .under code, .end code { color: var(--text); }
   .under { margin-top: 14px; font-size: 0.93rem; color: var(--soft); }
-  /* Her film has its own violet light, so its edges melt into the page. */
-  .her :global(video) { mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); -webkit-mask-image: radial-gradient(closest-side, #000 52%, transparent 98%); }
-  .show { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: center; gap: 28px clamp(28px, 5vw, 64px); padding-block: 44px; }
-  .film { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); } .film img { display: block; width: 100%; }
-  .other { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); } .other .film { order: 2; }
-  h2 { font-size: clamp(1.7rem, 3.2vw, 2.35rem); }
-  .say p { margin-top: 14px; color: var(--soft); }
-  .phone { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: center; gap: 36px clamp(36px, 8vw, 110px); padding-block: 72px; }
-  .handset :global(video) { border-radius: 14.5% / 7%; }
+  .her { position: relative; display: grid; place-items: center; } .her::before, .face::before { content: ''; position: absolute; inset: -6% -14%; z-index: -1; background: radial-gradient(closest-side, #3b2478 0%, #21154a 42%, transparent 100%); opacity: 0.75; }
+  .show { padding-block: 52px; } .say { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 12px 56px; align-items: baseline; margin-bottom: 30px; }
+  .note { margin-top: 14px; color: var(--soft); font-size: 0.9rem; }
+  .film { overflow: hidden; border-radius: 18px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 40px 90px -30px #000; } .window { border-radius: 14px; }
+  h2 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); } .say p { color: var(--soft); font-size: 1.06rem; }
+  .phone { display: grid; grid-template-columns: minmax(0, 310px) minmax(0, 1fr); align-items: center; gap: 36px clamp(36px, 8vw, 110px); padding-block: 72px; }
+  .handset { padding: 11px; border-radius: 52px; background: #050308; box-shadow: 0 0 0 2px #5b5469, 0 40px 80px -30px #000; } .handset :global(video) { border-radius: 42px; }
   .phone h2 + p { margin-top: 14px; max-width: 32em; color: var(--soft); }
   dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 26px 36px; margin: 38px 0 0; padding-top: 34px; border-top: 1px solid var(--line); }
   dt { font-weight: 650; } dd { margin: 4px 0 0; color: var(--soft); font-size: 0.97rem; }
   .trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 28px 64px; padding-block: 56px; }
   .trust div { display: grid; gap: 20px; } .trust p { color: var(--soft); max-width: 40em; } .trust strong { color: var(--text); font-weight: 650; }
-  .end { padding-block: 40px 24px; text-align: center; } .face { width: 230px; margin: 0 auto; }
-  .face :global(video) { mask-image: radial-gradient(closest-side, #000 55%, transparent 98%); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%); }
+  .end { padding-block: 56px 24px; text-align: center; } .face { position: relative; width: 200px; margin: 0 auto 20px; }
   .end p { margin: 12px 0 26px; color: var(--soft); }
   @media (max-width: 860px) {
-    .hero, .show, .trust { grid-template-columns: minmax(0, 1fr); } .other .film { order: 0; }
-    .hero { padding-bottom: 40px; } .her { order: -1; width: min(62vw, 270px); margin: 0 auto -8px; }
-    .phone { grid-template-columns: minmax(0, 1fr); } .handset { width: 230px; margin: 0 auto; } .show { padding-block: 30px; }
+    .hero, .trust, .say { grid-template-columns: minmax(0, 1fr); } .show { padding-block: 34px; } .say { margin-bottom: 20px; }
+    .hero { padding-bottom: 40px; } .her { order: -1; width: min(52vw, 230px); margin: 0 auto; }
+    .phone { grid-template-columns: minmax(0, 1fr); } .handset { width: 250px; margin: 0 auto; } .film, .window { border-radius: 10px; }
   }
 </style>

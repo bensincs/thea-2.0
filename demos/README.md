@@ -19,6 +19,6 @@ cd apps/apple && swift build -c release --product TheaProbe
 - `node demos/use-voices.mjs /tmp/thea-voices` puts her recordings where the narrator looks for them. Run it after
   changing one of her lines, then `node SKILL/scripts/narrate.mjs demos/thea.demo.mjs`.
 
-`TheaProbe film URL FOLDER pictures` takes the pictures in the docs.
+`demos/site.sh ROOM.png` films what the website shows. `TheaProbe film URL FOLDER pictures` takes the pictures in the docs.
 
 Last, `python3 demos/level.py demos/thea.mp4 demos/thea.srt OUT.mp4` makes every voice equally loud.

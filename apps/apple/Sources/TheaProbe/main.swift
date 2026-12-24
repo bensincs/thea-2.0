@@ -173,6 +173,7 @@ final class FrontWindow: NSWindow {
     if args.count >= 3, args[1] == "soak" { try await soak(rounds: Int(args[2])!); return }
     guard args.count >= 4 else { print("Usage: TheaProbe live|render|route BASE_URL DIRECTORY"); exit(2) }
     let api = API(base: URL(string: args[2])!), dir = args[3], audio = ProbeAudioDevice()
+    if args[1] == "site" { try await siteFilm(api: api, args: args); return }
     if args[1] == "film" { try await film(api: api, args: args); return }
     if args[1] == "route" { try await route(api: api, dir: dir); return }
     let voice = VoiceClient(api: api, factory: audio.makeFactory()), model = AppModel(api: api, voice: voice)

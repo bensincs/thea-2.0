@@ -1,0 +1,13 @@
+---
+// Her, moving, with nothing behind her. Safari needs a different kind of see-through film from everyone else,
+// and each can play the other's with a black box round her, so the choice is made here and not by the browser.
+import { to } from '../site';
+const { small = false, width, height, alt = '' } = Astro.props as { small?: boolean; width: number; height: number; alt?: string };
+const file = to(`media/${small ? 'mark' : 'thea'}`);
+---
+<video data-thea={file} muted loop playsinline width={width} height={height} poster={`${file}.png`} aria-label={alt || undefined} aria-hidden={alt ? undefined : 'true'}></video>
+<script>
+  const apple = navigator.vendor.startsWith('Apple');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll<HTMLVideoElement>('[data-thea]').forEach(film => { film.src = film.dataset.thea + (apple ? '.mov' : '.webm'); void film.play().catch(() => {}); });
+</script>
+<style>video { display: block; max-width: 100%; height: auto; }</style>

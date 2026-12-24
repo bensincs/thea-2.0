@@ -127,7 +127,7 @@ public final class FigureRenderer: @unchecked Sendable {
         return sum;
     }
     static float3 glass(float3 p, float3 d, float3 n, Ball me, Ball other, float time, float glow, float amount, constant Scene &s, texture2d<float> room) {
-        const bool real = s.ahead.w > 0.5; float3 v = -d, key = real ? s.light.xyz : normalize(float3(-0.55,0.85,0.55)); float facing = saturate(dot(n, v)), edge = pow(1 - facing, 5.0), open = shade(p, n, other);
+        const bool real = s.ahead.w > 0.5; float own = 1; float3 v = -d, key = real ? s.light.xyz : normalize(float3(-0.55,0.85,0.55)); float facing = saturate(dot(n, v)), edge = pow(1 - facing, 5.0), open = shade(p, n, other);
         float wrap = saturate((dot(n, key) + 0.32) / 1.32);
         float3 base = mix(float3(0.006,0.003,0.036), float3(0.170,0.112,0.640), pow(wrap, 1.7)) * (0.35 + 0.65 * open);
         // Light entering at the lit side gathers on the far side, as in real glass.
@@ -135,15 +135,24 @@ public final class FigureRenderer: @unchecked Sendable {
         if (real) {
             // Take on the room's brightness and colour, and the floor's light from below.
             float level = clamp(dot(s.ambient.rgb, float3(0.21,0.72,0.07)) / 0.42, 0.35, 1.05); float3 tintOf = s.lightColor.rgb / max(0.05, dot(s.lightColor.rgb, float3(0.333)));
-            base *= level * mix(float3(1), tintOf, 0.6); base += float3(0.30,0.22,0.62) * s.floor.rgb * saturate(0.2 - 0.8 * n.y) * 0.34 + float3(0.03,0.02,0.10) * s.ambient.rgb;
+            base *= level * mix(float3(1), tintOf, 0.6) * mix(0.42, 1.12, wrap); base += float3(0.30,0.22,0.62) * s.floor.rgb * saturate(0.2 - 0.8 * n.y) * 0.34 + float3(0.03,0.02,0.10) * s.ambient.rgb;
+            // The cloud inside is lit by the room as well, so it fades on her dark side and in a dim room.
+            own = mix(0.30, 1.0, saturate((level - 0.35) / 0.7)) * mix(0.45, 1.0, wrap);
         }
-        base = hers(base + inside(p, d, n, me, time, glow, amount), s);
+        base = hers(base + inside(p, d, n, me, time, glow, amount) * own, s);
+        if (real) {
+            // Glass shows a little of what is behind it, upside down and coloured by her. Averaged, because thick glass blurs it.
+            float3 behind = 0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) behind += min(surround(normalize(float3(-n.x * 0.75 + i * 0.28, -n.y * 0.55 + 0.2 + j * 0.25, 0.7)), s, room), float3(0.7)) / 9;
+            base += (hers(float3(0.17,0.10,0.52), s) * dot(behind, float3(0.33)) + behind * 0.030) * (1 - edge) * 0.55;
+            // The room's light reaches her from one side, so the other falls into shadow. In an evenly lit room it hardly does.
+            float side = saturate(length(s.light.xz) * 1.25); base *= mix(1.0, mix(0.13, 1.0, smoothstep(-0.55, 0.86, dot(n, key))), side) * mix(0.78, 1.0, saturate((dot(s.ambient.rgb, float3(0.21,0.72,0.07)) - 0.2) / 0.3));
+        }
         float3 r = reflect(d, n), seen = surround(r, s, room); float t = trace(p + n * 0.3, r, other);
         if (t > 0) { float3 q = p + n * 0.3 + r * t, m = normalOf(q, other); seen = hers(mix(float3(0.02,0.01,0.09), float3(0.30,0.19,0.78), saturate(dot(m, key) * 0.6 + 0.4)) + float3(0.35,0.18,0.8) * glow * 0.3, s) + surround(reflect(r, m), s, room) * 0.06; }
-        float mirror = 0.045 + 0.80 * edge; float3 c = base * (1 - mirror * 0.7) + seen * mirror * (0.55 + 0.45 * open);
+        float mirror = (real ? 0.075 : 0.045) + 0.80 * edge; float3 c = base * (1 - mirror * 0.7) + seen * mirror * (0.55 + 0.45 * open);
         // A thin film of colour toward the rim.
-        float rim = pow(1 - facing, 2.6); c += (0.5 + 0.5 * cos(6.283 * (float3(0.62,0.78,0.95) + facing * 0.9))) * rim * 0.07;
-        c += hers(float3(0.34,0.22,1.0) * rim * (0.30 + 0.6 * glow) * saturate(0.6 + n.y * 0.5), s);
+        float rim = pow(1 - facing, 2.6); c += (0.5 + 0.5 * cos(6.283 * (float3(0.62,0.78,0.95) + facing * 0.9))) * rim * 0.07 * own;
+        c += hers(float3(0.34,0.22,1.0) * rim * (0.30 + 0.6 * glow) * saturate(0.6 + n.y * 0.5) * own, s);
         return c;
     }
 
@@ -182,9 +191,9 @@ public final class FigureRenderer: @unchecked Sendable {
                 float dark = 0; float3 light = 0;
                 if (d.y < 0) {
                     float3 g = eye + d * (-eye.y / d.y); float3 toBody = body.center - g, toHead = head.center - g; float nb = length(toBody), nh = length(toHead);
-                    float hidden = saturate(body.radius.x * body.radius.x * body.center.y / (nb * nb * nb) * 1.25) + saturate(head.radius.x * head.radius.x * head.center.y / (nh * nh * nh) * 0.8);
+                    float hidden = saturate(body.radius.x * body.radius.x * body.center.y / (nb * nb * nb) * 1.75) + saturate(head.radius.x * head.radius.x * head.center.y / (nh * nh * nh) * 0.8);
                     float cast = max(blocked(g, s.light.xyz, body, 0.55), blocked(g, s.light.xyz, head, 0.75) * 0.8), fade = exp(-length(g.xz) / 190);
-                    float directed = saturate(length(s.light.xz) * 1.3); dark = 1 - (1 - saturate(hidden) * min(0.95, 0.86 * s.light.w)) * (1 - s.light.w * cast * fade * (0.12 + 0.42 * directed));
+                    float directed = saturate(length(s.light.xz) * 1.3); dark = 1 - (1 - saturate(hidden) * min(0.95, 0.86 * s.light.w)) * (1 - s.light.w * cast * fade * (0.20 + 0.46 * directed));
                     light = float3(0.50,0.36,1.0) * glow * 1.1 * body.radius.x * body.radius.x * body.center.y / (nb * nb * nb);
                 }
                 float3 near = eye + d * dot(body.center - eye, d); light += float3(0.50,0.38,1.0) * glow * 0.16 * pow(saturate(1 - length(near - body.center) / (B + 53)), 2.0); light = hers(light, s);

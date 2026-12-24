@@ -7,10 +7,10 @@ import TheaKit
 /// The app itself in a window nobody sees, worked by a scripted pointer and filmed onto a 1920 by 1080 stage.
 /// Everything happens at a third of the speed and plays back at full speed, because drawing a window takes longer than a frame.
 @MainActor final class Stage {
-    static let canvas = CGSize(width: 1920, height: 1080), fps = 30.0, pace = 0.3
+    nonisolated(unsafe) static var canvas = CGSize(width: 1920, height: 1080); static let fps = 30.0, pace = 0.3
     let window: FrontWindow, host: NSView, size: CGSize, spot: CGRect, dir: String
     var dark = true
-    private var pointer = CGPoint(x: -80, y: -80), pressed = -9.0, camera = (x: 960.0, y: 540.0, zoom: 1.0)
+    private var pointer = CGPoint(x: -80, y: -80), pressed = -9.0, camera = (x: Stage.canvas.width / 2, y: Stage.canvas.height / 2, zoom: 1.0)
     private var moves: [(at: Double, run: @MainActor (Double) -> Void, length: Double, done: Bool)] = [], glides: [(from: Double, to: Double, target: CGPoint)] = [], start: CGPoint?
     private var focus: [(at: Double, length: Double, rect: CGRect?)] = []
     /// `spot` is where the window stands on the stage.
@@ -20,6 +20,7 @@ import TheaKit
         window = FrontWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false); window.contentView = host
         window.setFrameOrigin(NSPoint(x: -20000, y: -20000)); window.orderFrontRegardless()
     }
+    func hideScrollers() { func every(_ view: NSView) { if let view = view as? NSScrollView { view.hasVerticalScroller = false }; view.subviews.forEach(every) }; every(host) }
     func close() { window.orderOut(nil); window.contentView = nil }
 
     // What happens, in seconds of finished film and points of the window from its top left.
@@ -61,7 +62,7 @@ import TheaKit
         try reel.close(); print("\(name): \(total) frames, \(drawn) drawn, \(Int(slow / Double(max(1, drawn)) * 1000)) ms each")
     }
     private func aim(_ rect: CGRect?) -> (x: Double, y: Double, zoom: Double) {
-        guard let rect else { return (960, 540, 1) }; let k = spot.width / size.width, zoom = min(2.6, min(1720 / (rect.width * k), 820 / (rect.height * k))); if zoom <= 1 { return (960, 540, 1) }
+        guard let rect else { return (Self.canvas.width / 2, Self.canvas.height / 2, 1) }; let k = spot.width / size.width, zoom = min(2.6, min(1720 / (rect.width * k), 820 / (rect.height * k))); if zoom <= 1 { return (Self.canvas.width / 2, Self.canvas.height / 2, 1) }
         return (spot.minX + rect.midX * k, spot.minY + rect.midY * k + 60 / zoom, zoom)
     }
     /// A still of the window with a ruler, for writing scripts.
@@ -81,22 +82,25 @@ import TheaKit
     }
     private var behind: (dark: Bool, picture: CGImage)?
     var overlay: ((CGContext) -> Void)?
+    /// Drawn over the window, which moves with it.
+    var front: ((CGContext) -> Void)?
     private func draw(_ t: Double) -> CGImage {
         let k = spot.width / size.width, shape = CGPath(roundedRect: spot, cornerWidth: 12 * k, cornerHeight: 12 * k, transform: nil)
         // The backdrop and the window's shadow are drawn once: blurring them for every frame is slow.
         if behind?.dark != dark {
-            let set = Reel.context(); set.draw(Self.backdrop(dark), in: CGRect(origin: .zero, size: Self.canvas)); set.translateBy(x: 0, y: 1080); set.scaleBy(x: 1, y: -1); overlay?(set)
+            let set = Reel.context(); set.draw(Self.backdrop(dark), in: CGRect(origin: .zero, size: Self.canvas)); set.translateBy(x: 0, y: Self.canvas.height); set.scaleBy(x: 1, y: -1); overlay?(set)
             set.setShadow(offset: CGSize(width: 0, height: -26), blur: 60, color: CGColor(gray: 0, alpha: dark ? 0.6 : 0.35)); set.addPath(shape); set.setFillColor(CGColor(gray: dark ? 0.07 : 0.95, alpha: 1)); set.fillPath(); behind = (dark, set.makeImage()!)
         }
         // Points down from here; the camera decides what part of the stage is seen.
-        let context = Reel.context(); context.translateBy(x: 0, y: 1080); context.scaleBy(x: 1, y: -1); context.translateBy(x: 960, y: 540); context.scaleBy(x: camera.zoom, y: camera.zoom); context.translateBy(x: -camera.x, y: -camera.y)
-        context.interpolationQuality = camera.zoom == 1 ? .none : .low; context.saveGState(); context.translateBy(x: 0, y: 1080); context.scaleBy(x: 1, y: -1); context.draw(behind!.picture, in: CGRect(origin: .zero, size: Self.canvas)); context.restoreGState(); context.interpolationQuality = .none
-        let seen = CGRect(x: camera.x - 960 / camera.zoom, y: camera.y - 540 / camera.zoom, width: 1920 / camera.zoom, height: 1080 / camera.zoom).intersection(spot)
+        let context = Reel.context(); context.translateBy(x: 0, y: Self.canvas.height); context.scaleBy(x: 1, y: -1); context.translateBy(x: Self.canvas.width / 2, y: Self.canvas.height / 2); context.scaleBy(x: camera.zoom, y: camera.zoom); context.translateBy(x: -camera.x, y: -camera.y)
+        context.interpolationQuality = camera.zoom == 1 ? .none : .low; context.saveGState(); context.translateBy(x: 0, y: Self.canvas.height); context.scaleBy(x: 1, y: -1); context.draw(behind!.picture, in: CGRect(origin: .zero, size: Self.canvas)); context.restoreGState(); context.interpolationQuality = .none
+        let seen = CGRect(x: camera.x - Self.canvas.width / 2 / camera.zoom, y: camera.y - Self.canvas.height / 2 / camera.zoom, width: Self.canvas.width / camera.zoom, height: Self.canvas.height / camera.zoom).intersection(spot)
         if !seen.isNull {
             let part = CGRect(x: (seen.minX - spot.minX) / k, y: (seen.minY - spot.minY) / k, width: seen.width / k, height: seen.height / k)
             if let picture = window(part, scale: k * camera.zoom) { context.saveGState(); context.addPath(shape); context.clip(); context.translateBy(x: seen.minX, y: seen.maxY); context.scaleBy(x: 1, y: -1); context.draw(picture, in: CGRect(origin: .zero, size: seen.size)); context.restoreGState() }
         }
         context.addPath(shape); context.setStrokeColor(CGColor(gray: dark ? 1 : 0, alpha: 0.12)); context.setLineWidth(1.5); context.strokePath()
+        front?(context)
         let tip = CGPoint(x: spot.minX + pointer.x * k, y: spot.minY + pointer.y * k), since = t - pressed
         if since >= 0, since < 0.5 { let r = 10 + since * 70; context.setStrokeColor(CGColor(srgbRed: 0.72, green: 0.6, blue: 1, alpha: 1 - since * 2)); context.setLineWidth(5); context.strokeEllipse(in: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)) }
         if pointer.x > -40 { Self.arrow(context, tip, 1.7 / camera.zoom.squareRoot()) }
@@ -112,13 +116,14 @@ final class Reel {
     private let encoder = Process(), pipe = Pipe(), path: String
     init(_ path: String) throws {
         self.path = path; encoder.executableURL = URL(fileURLWithPath: ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first { FileManager.default.fileExists(atPath: $0) } ?? "/usr/bin/ffmpeg")
-        encoder.arguments = ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "1920x1080", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-vf", "scale=out_color_matrix=bt709", path]
+        encoder.arguments = ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(Int(Stage.canvas.width))x\(Int(Stage.canvas.height))", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-vf", "scale=out_color_matrix=bt709", path]
         encoder.standardInput = pipe; try encoder.run()
     }
-    static func context() -> CGContext { CGContext(data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 1920 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)! }
+    static func context() -> CGContext { CGContext(data: nil, width: Int(Stage.canvas.width), height: Int(Stage.canvas.height), bitsPerComponent: 8, bytesPerRow: Int(Stage.canvas.width) * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)! }
     func add(_ picture: CGImage) {
-        if picture.bytesPerRow == 7680, picture.bitmapInfo.contains(.byteOrder32Little), let data = picture.dataProvider?.data as Data?, data.count == 7680 * 1080 { pipe.fileHandleForWriting.write(data); return }
-        let context = Self.context(); context.draw(picture, in: CGRect(x: 0, y: 0, width: 1920, height: 1080)); pipe.fileHandleForWriting.write(Data(bytes: context.data!, count: 7680 * 1080))
+        let row = Int(Stage.canvas.width) * 4, size = row * Int(Stage.canvas.height)
+        if picture.bytesPerRow == row, picture.bitmapInfo.contains(.byteOrder32Little), let data = picture.dataProvider?.data as Data?, data.count == size { pipe.fileHandleForWriting.write(data); return }
+        let context = Self.context(); context.draw(picture, in: CGRect(origin: .zero, size: Stage.canvas)); pipe.fileHandleForWriting.write(Data(bytes: context.data!, count: size))
     }
     func close() throws { try pipe.fileHandleForWriting.close(); encoder.waitUntilExit(); if encoder.terminationStatus != 0 { throw FeedError("ffmpeg failed for \(path)") } }
 }
