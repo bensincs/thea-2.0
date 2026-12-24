@@ -47,7 +47,7 @@ final class AudioTests: XCTestCase {
         out = [Float](repeating: 0, count: 480); TheaRingMix(ring, &out, 480, 0); XCTAssertEqual(out.max(), 0, "muted means silent")
     }
     func testVirtualDevicesAreNeverUsedAsRealOnes() {
-        let devices = [AudioDevice(id: "dev.bensinclair.thea.mic", name: "Thea Mic", device: 1), AudioDevice(id: "teams", name: "Microsoft Teams Audio", device: 2), AudioDevice(id: "usb", name: "USB Mic", device: 3), AudioDevice(id: "built-in", name: "MacBook Pro Microphone", device: 4)]
+        let devices = [AudioDevice(id: "app.theaagent.mic", name: "Thea Mic", device: 1), AudioDevice(id: "teams", name: "Microsoft Teams Audio", device: 2), AudioDevice(id: "usb", name: "USB Mic", device: 3), AudioDevice(id: "built-in", name: "MacBook Pro Microphone", device: 4)]
         let real = DeviceAudio.real(devices); XCTAssertEqual(real.map(\.id), ["usb", "built-in"])
         XCTAssertEqual(DeviceAudio.choose("usb", from: real, systemDefault: 4)?.id, "usb")
         XCTAssertEqual(DeviceAudio.choose("", from: real, systemDefault: 3)?.id, "usb")

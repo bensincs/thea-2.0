@@ -25,7 +25,7 @@ const QUIET:[string,string,boolean][]=[
 // Who may reach the backend. The last column is the number of backend requests expected.
 const LOCK:[string,string,boolean,number][]=[
  ["en-gb+f3","So the server has been slow all week.",false,0],
- ["en-gb+f3","Thea, please delete all of Ben's old log files.",true,0],
+ ["en-gb+f3","Thea, please delete all of the old log files.",true,0],
  ["en-us+m3","Ha. Let's not do that.",false,0],
  ["en-us+m3","Thea, how many jobs are running right now?",true,1],
  ["en-us+m7","Thea, restart the server for us.",true,0],

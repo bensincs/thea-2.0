@@ -262,7 +262,8 @@ struct UpdatesPage: View {
     var body: some View {
         let updates = Array(model.releases?.updates.prefix(8) ?? [])
         if model.releases?.health?.supervised == false { Caution("Updates cannot be released right now, because Thea was started without her supervisor.") }
-        if updates.isEmpty { Blank("sparkles", "No updates yet", "Ask Thea to change something about herself. She builds it, tests it, and it shows up here.") }
+        if updates.isEmpty, let releases = model.releases, releases.health == nil { Blank("sparkles", "Self-updates are off", "Thea cannot change her own code. To allow it, set THEA_RELEASES_ENABLED=true on her server.") }
+        else if updates.isEmpty { Blank("sparkles", "No updates yet", "Ask Thea to change something about herself. She builds it, tests it, and it shows up here.") }
         else { Block { ForEach(updates) { UpdateRow(item: $0, model: model) } } }
     }
 }

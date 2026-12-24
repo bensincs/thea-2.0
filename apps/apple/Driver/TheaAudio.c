@@ -35,7 +35,7 @@ static CFStringRef nameOf(AudioObjectID device) {
     switch (device) { case kMic: return CFSTR("Thea Mic"); case kMicFeed: return CFSTR("Thea Mic Feed"); case kSpeaker: return CFSTR("Thea Speaker"); default: return CFSTR("Thea Speaker Feed"); }
 }
 static CFStringRef uidOf(AudioObjectID device) {
-    switch (device) { case kMic: return CFSTR("dev.bensinclair.thea.mic"); case kMicFeed: return CFSTR("dev.bensinclair.thea.mic.feed"); case kSpeaker: return CFSTR("dev.bensinclair.thea.speaker"); default: return CFSTR("dev.bensinclair.thea.speaker.feed"); }
+    switch (device) { case kMic: return CFSTR("app.theaagent.mic"); case kMicFeed: return CFSTR("app.theaagent.mic.feed"); case kSpeaker: return CFSTR("app.theaagent.speaker"); default: return CFSTR("app.theaagent.speaker.feed"); }
 }
 static AudioStreamBasicDescription format(void) {
     return (AudioStreamBasicDescription){ .mSampleRate = RATE, .mFormatID = kAudioFormatLinearPCM, .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked, .mBytesPerPacket = FRAME_BYTES, .mFramesPerPacket = 1, .mBytesPerFrame = FRAME_BYTES, .mChannelsPerFrame = CHANNELS, .mBitsPerChannel = 32 };
@@ -76,7 +76,7 @@ static OSStatus property(AudioObjectID object, const AudioObjectPropertyAddress 
             case kAudioObjectPropertyName: PUT(CFStringRef, nameOf(object));
             case kAudioObjectPropertyManufacturer: PUT(CFStringRef, CFSTR("Thea"));
             case kAudioDevicePropertyDeviceUID: PUT(CFStringRef, uidOf(object));
-            case kAudioDevicePropertyModelUID: PUT(CFStringRef, CFSTR("dev.bensinclair.thea.audio"));
+            case kAudioDevicePropertyModelUID: PUT(CFStringRef, CFSTR("app.theaagent.audio"));
             case kAudioObjectPropertyOwnedObjects: case kAudioDevicePropertyStreams: return putList(&stream, mine ? 1 : 0, capacity, size, out);
             case kAudioObjectPropertyControlList: *size = 0; return 0;
             case kAudioDevicePropertyTransportType: PUT(UInt32, kAudioDeviceTransportTypeVirtual);

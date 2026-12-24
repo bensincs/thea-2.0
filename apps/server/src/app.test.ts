@@ -17,6 +17,7 @@ test("configuration fails closed for invalid endpoints, ports and missing deploy
  assert.equal(config(valid).endpoint,"https://resource.test");
  assert.deepEqual(config({...valid,THEA_WHATSAPP_ENABLED:"true",THEA_WHATSAPP_ALLOW:"15550000001"}).whatsapp?.first,{enabled:true,allow:["15550000001"]});
  assert.throws(()=>config({...valid,THEA_WHATSAPP_ALLOW:"not-a-number"}));
+ assert.equal(config({}).evolution,undefined,"changing her own code is opt-in");assert.ok(config({THEA_RELEASES_ENABLED:"true"}).evolution);
  assert.equal(config({}).endpoint,"","a new server starts without Foundry and is set up in the app");
  for(const env of [{...valid,THEA_PORT:"0"},{...valid,THEA_FOUNDRY_ENDPOINT:"https://user:secret@resource.test"},{...valid,THEA_FOUNDRY_ENDPOINT:"http://resource.test"}]) assert.throws(()=>config(env));
 });

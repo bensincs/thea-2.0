@@ -31,7 +31,7 @@ draws on a whiteboard, and lives on your own server.
 | **Appears on camera** | Standing in your room, lit by its own light, with people passing in front. Plus a banner, captions and a whiteboard. |
 | **Draws** | Diagrams, lists, tables and charts, hand-drawn in Excalidraw, on her own whiteboard. |
 | **Answers messages** | The same Thea on WhatsApp, when you are away. |
-| **Improves herself** | Ask for a change to her own code. She builds it, tests it, releases it, and rolls back if it fails. |
+| **Improves herself** | Off by default. Ask for a change to her own code. She builds it, tests it, releases it, and rolls back if it fails. |
 
 ## How it fits together
 
@@ -104,3 +104,7 @@ call you. [Every step and every setting →](docs/setup.md)
 - [**Changing herself**](docs/self-updates.md): how updates are built, tried and released
 - [**Azure**](docs/azure.md): what is deployed and how to change it
 - [**Developing**](docs/development.md): checks, probes and conventions
+
+## Licence
+
+[GPL-3.0](LICENSE). Her WhatsApp connection uses a GPL-3.0 library, so the whole project shares that licence.

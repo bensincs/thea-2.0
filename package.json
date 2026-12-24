@@ -1,6 +1,7 @@
 {
   "name": "thea",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "packageManager": "yarn@4.19.0",
   "engines": {

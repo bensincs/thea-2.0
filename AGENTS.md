@@ -26,7 +26,7 @@ docs/evidence/ holds sanitised results of past live checks. scripts/probes/ hold
 ## Implementation
 Thea restart recovery is tested; a Rex-server restart is not tested and requires explicit approval.
 There is no login and no production hardening, at the owner's request. Each owner hosts their own server.
-Self-updates use evolve_self, isolated normal Rex workers, independent checks/trials,
+Self-updates are off unless THEA_RELEASES_ENABLED=true. They use evolve_self, isolated normal Rex workers, independent checks/trials,
 and the external release supervisor. Never edit a running release or the development
 checkout for self-evolution. Review get_self_updates and approve the tested commit
 with release_self under delegated authority; verify live/rolled_back afterward.
@@ -46,7 +46,7 @@ numbers added in the Mac app receive full authority. Do not read, print,
 copy or send .local/whatsapp/auth files. Pairing QR codes stay in the Mac app.
 Text conversation uses WhatsApp.
 Meeting mode: only a request spoken on the owner's own microphone may reach the brain. Keep that check on the server.
-Azure resources in rg-thea are declared in deploy/azure/main.bicep with thea.bicepparam.
+Azure resources in rg-thea are declared in deploy/azure/main.bicep with thea.bicepparam, which holds this owner's values and stays out of Git.
 Make Azure changes through Bicep, never ad hoc CLI updates or portal edits.
 Preview every deployment with what-if. Preserve existing resource names and role-assignment IDs.
 Thea has the owner's standing operational delegation for assigned goals; do not turn routine decisions or delegated approvals into human gates. Keep an audit trail, verify outcomes and respect scheduler retry/event budgets.

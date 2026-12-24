@@ -14,7 +14,7 @@ enum Camera {
     static let sink = UUID(uuidString: "7A0B6E0C-5D1F-4C55-9A2E-2C6E54414D03")!
     /// How many apps are watching. Thea.app reads it so the webcam is on only when needed.
     static let viewers = CMIOExtensionProperty(rawValue: "4cc_view_glob_0000")
-    static let app = "dev.bensinclair.thea"
+    static let app = "app.theaagent"
     /// Apps signed by a team report "TEAMID.identifier". This extension's own service name starts with the same team.
     static func isThea(_ signingID: String?) -> Bool {
         let service = (Bundle.main.object(forInfoDictionaryKey: "CMIOExtension") as? [String: Any])?["CMIOExtensionMachServiceName"] as? String
@@ -139,7 +139,7 @@ final class Input: NSObject, CMIOExtensionStreamSource {
     func authorizedToStartStream(for client: CMIOExtensionClient) -> Bool {
         // One sender at a time, so nothing can cut in while Thea is on camera.
         let allowed = Camera.isThea(client.signingID) && (self.client == nil || self.client?.clientID == client.clientID)
-        Logger(subsystem: "dev.bensinclair.thea.camera", category: "feed").notice("feed \(allowed ? "accepted" : "refused", privacy: .public) from \(client.signingID ?? "unsigned", privacy: .public)")
+        Logger(subsystem: "app.theaagent.camera", category: "feed").notice("feed \(allowed ? "accepted" : "refused", privacy: .public) from \(client.signingID ?? "unsigned", privacy: .public)")
         if allowed { self.client = client }
         return allowed
     }

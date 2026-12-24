@@ -2,8 +2,14 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-subscription='5f05718a-d5ee-47cd-a76c-1696d30947ec'
-group='rg-thea'
+# Subscription: THEA_AZURE_SUBSCRIPTION here or in .env, otherwise the one the Azure CLI is using.
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+command -v az >/dev/null || fail 'The Azure CLI is not installed: https://aka.ms/install-azure-cli'
+az account get-access-token --output none 2>/dev/null || fail 'The Azure CLI is not signed in. Run: az login'
+[ -f thea.bicepparam ] || fail 'Copy example.bicepparam to thea.bicepparam and fill in your own values.'
+subscription=${THEA_AZURE_SUBSCRIPTION:-$(sed -n 's/^THEA_AZURE_SUBSCRIPTION=//p' ../../.env 2>/dev/null | tail -n 1)}
+subscription=${subscription:-$(az account show --query id --output tsv)}
+group=${THEA_AZURE_GROUP:-rg-thea}
 args=(
   --subscription "$subscription"
   --resource-group "$group"

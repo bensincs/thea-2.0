@@ -8,8 +8,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 source = add("PBXFileReference", lastKnownFileType="sourcecode.swift", path=here + "/stub.swift", sourceTree="<absolute>")
 targets, products = [], []
 for name, kind, suffix, bundle, entitlements, plist in [
-    ("TheaCameraSigning", "com.apple.product-type.system-extension", "systemextension", "dev.bensinclair.thea.camera", "extension", "Camera/Info.plist"),
-    ("TheaSigning", "com.apple.product-type.application", "app", "dev.bensinclair.thea", "app", "Info.plist")]:
+    ("TheaCameraSigning", "com.apple.product-type.system-extension", "systemextension", "app.theaagent.camera", "extension", "Camera/Info.plist"),
+    ("TheaSigning", "com.apple.product-type.application", "app", "app.theaagent", "app", "Info.plist")]:
     product = add("PBXFileReference", explicitFileType="wrapper." + ("application" if suffix == "app" else "system-extension"), path=f"{name}.{suffix}", sourceTree="BUILT_PRODUCTS_DIR"); products.append(product)
     sources = add("PBXSourcesBuildPhase", buildActionMask="2147483647", files=[add("PBXBuildFile", fileRef=source)], runOnlyForDeploymentPostprocessing="0")
     targets.append(add("PBXNativeTarget", name=name, productName=name, productType=kind, productReference=product, buildPhases=[sources], buildRules=[], dependencies=[], buildConfigurationList=configs({

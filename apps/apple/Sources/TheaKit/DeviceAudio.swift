@@ -41,7 +41,7 @@ enum CoreAudioDevices {
 
 /// Which microphone Thea hears and which speaker she talks on, plus her virtual devices for other apps.
 @MainActor public final class DeviceAudio: ObservableObject {
-    nonisolated static let prefix = "dev.bensinclair.thea."
+    nonisolated static let prefix = "app.theaagent."
     nonisolated static let virtualNames = ["Microsoft Teams Audio"]
     @Published public private(set) var installed = false
     @Published public private(set) var running = false

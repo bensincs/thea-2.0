@@ -1,7 +1,7 @@
 #!/bin/bash
 # Films the iPhone app in the simulator, using a throwaway change that opens each screen, and sets it in a phone frame.
 # Needs demos/fixture.ts on 4383 and 4384, and `TheaProbe film URL demos/clips frames` run first. Pass a simulator's UDID.
-cd "$(dirname "$0")/../apps/apple"; clips=$PWD/../../demos/clips; D=$1; B=dev.bensinclair.thea; f=Sources/TheaKit/PhoneView.swift; cp $f /tmp/PhoneView.keep
+cd "$(dirname "$0")/../apps/apple"; clips=$PWD/../../demos/clips; D=$1; B=app.theaagent; f=Sources/TheaKit/PhoneView.swift; cp $f /tmp/PhoneView.keep
 sed -i '' 's/@State private var editing = false/@State private var editing = UserDefaults.standard.bool(forKey: "filmSettings")/; s/if ready { model.start() } else/if ready { model.start(); if UserDefaults.standard.bool(forKey: "filmCall") { Task { try? await Task.sleep(for: .seconds(3)); model.previewCall(true, meeting: false) } } } else/' $f
 ./phone.sh simulator > /tmp/phone.log 2>&1; echo "built $?"; cp /tmp/PhoneView.keep $f
 xcrun simctl boot $D 2>/dev/null; xcrun simctl bootstatus $D > /dev/null; xcrun simctl status_bar $D override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4

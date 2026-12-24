@@ -205,7 +205,7 @@ public struct FigureComposer {
     /// Present only in builds signed with a developer team.
     public static var included: Bool { FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Library/SystemExtensions/\(extensionID).systemextension") }
     private static var bundledVersion: String? { NSDictionary(contentsOfFile: Bundle.main.bundlePath + "/Contents/Library/SystemExtensions/\(extensionID).systemextension/Contents/Info.plist")?["CFBundleVersion"] as? String }
-    nonisolated static let extensionID = "dev.bensinclair.thea.camera"
+    nonisolated static let extensionID = "app.theaagent.camera"
 
     public init(speech: SpeechLevel, defaults: UserDefaults = .standard) {
         self.speech = speech; self.defaults = defaults; selected = defaults.string(forKey: "camera.webcam") ?? ""; bannerOn = defaults.bool(forKey: "camera.banner"); captionsOn = defaults.bool(forKey: "camera.captions"); func spot(_ thing: Hung) -> WallSpot { defaults.data(forKey: "camera.spot." + thing.rawValue).flatMap { try? JSONDecoder().decode(WallSpot.self, from: $0) } ?? thing.start }; signSpot = spot(.sign); annotationSpot = spot(.annotation); annotationPlace = defaults.string(forKey: "camera.annotationPlace").flatMap(AnnotationPlace.init) ?? .camera; annotationSize = defaults.object(forKey: "camera.annotationSize") as? Double ?? 1; annotationDepth = defaults.string(forKey: "camera.annotationDepth").flatMap(Depth.init) ?? .head; captionPlace = defaults.string(forKey: "camera.captionPlace").flatMap(Caption.Place.init) ?? .bubble

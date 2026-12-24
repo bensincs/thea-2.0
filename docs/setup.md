@@ -96,7 +96,7 @@ These stay in `.env` and need a restart:
 | `THEA_BRAIN_MCP` | Your configured MCP servers, on by default |
 | `THEA_BRAIN_TERMINAL` | The live view of her brain in the terminal |
 | `THEA_REPOS` | Short names for folders, as JSON: `{"site": "/home/me/site"}` |
-| `THEA_RELEASES_ENABLED` | Self-updates |
+| `THEA_RELEASES_ENABLED` | Letting her [change her own code](self-updates.md), off by default |
 
 ## Backups
 
