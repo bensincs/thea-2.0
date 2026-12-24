@@ -38,9 +38,9 @@ const open = (path: string) => path.startsWith('docs') ? here.includes('/docs/')
       <p>This site sets no cookies and tracks nobody.</p>
     </footer>
     <script>
-      // The tab's icon blinks and looks about, but not for people who prefer less motion.
+      // The tab's icon blinks and looks about.
       const tab = document.querySelector<HTMLLinkElement>('[data-tab]')!, face = (name: string) => { tab.href = `${tab.dataset.tab}${name}.png`; }, wait = (ms: number) => new Promise(done => setTimeout(done, ms));
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void (async () => {
+      void (async () => {
         for (const name of ['shut', 'left', 'right']) new Image().src = `${tab.dataset.tab}${name}.png`;
         for (let turn = 0; ; turn++) { await wait(2600 + Math.random() * 2200); if (document.hidden) continue; if (turn % 3 === 2) { face(turn % 2 ? 'left' : 'right'); await wait(900); } face('shut'); await wait(160); face('open'); }
       })();

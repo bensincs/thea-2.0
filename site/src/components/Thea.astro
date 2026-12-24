@@ -5,9 +5,13 @@ import { to } from '../site';
 const { small = false, width, height, alt = '' } = Astro.props as { small?: boolean; width: number; height: number; alt?: string };
 const file = to(`media/${small ? 'mark' : 'thea'}`);
 ---
-<video data-thea={file} muted loop playsinline width={width} height={height} poster={`${file}.png`} aria-label={alt || undefined} aria-hidden={alt ? undefined : 'true'}></video>
+<video data-thea={file} muted loop playsinline width={width} height={height} style={`background-image: url("${file}.png")`} aria-label={alt || undefined} aria-hidden={alt ? undefined : 'true'}></video>
 <script>
+  // She moves for everyone, as in the app: it is small and slow. Longer films wait for a click from people who prefer less motion.
   const apple = navigator.vendor.startsWith('Apple');
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll<HTMLVideoElement>('[data-thea]').forEach(film => { film.src = film.dataset.thea + (apple ? '.mov' : '.webm'); void film.play().catch(() => {}); });
+  document.querySelectorAll<HTMLVideoElement>('[data-thea]').forEach(film => {
+    film.addEventListener('playing', () => { film.style.backgroundImage = 'none'; }, { once: true });
+    film.src = film.dataset.thea + (apple ? '.mov' : '.webm'); void film.play().catch(() => {});
+  });
 </script>
-<style>video { display: block; max-width: 100%; height: auto; }</style>
+<style>video { display: block; max-width: 100%; height: auto; background: center / contain no-repeat; }</style>
