@@ -81,7 +81,7 @@ public struct Snapshot: Decodable {
     public let jobs: [Job]?
     public let autonomy: Autonomy?
 }
-public struct Bootstrap: Decodable { public let csrf: String; public let snapshot: Snapshot; public let cursor: Int }
+public struct Bootstrap: Decodable { public let csrf: String; public let snapshot: Snapshot; public let cursor: Int; public let api: Int? }
 
 public enum ServerUpdate: Decodable {
     case voice(VoiceStatus), turn(Turn), brain(Brain), approval(Approval), job(Job), autonomy(Autonomy), reminder(DueReminder), style(Style), whiteboard(WhiteboardView), other

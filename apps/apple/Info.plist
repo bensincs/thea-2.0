@@ -12,5 +12,11 @@
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Thea listens while you are on a call with her.</string>
   <key>NSCameraUsageDescription</key><string>Thea can see your camera when you choose to share it during a call.</string>
+  <key>SUPublicEDKey</key><string>e/9Oy/4+MGn42yWnhdQrAc5aVy7mCniXduKBBNFHiZE=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAutomaticallyUpdate</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>10800</integer>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

@@ -5,6 +5,7 @@ let package = Package(
     name: "Thea",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "TheaKit", targets: ["TheaKit"]), .executable(name: "Thea", targets: ["Thea"]), .executable(name: "TheaCamera", targets: ["TheaCamera"]), .executable(name: "TheaProbe", targets: ["TheaProbe"])],
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1")],
     targets: [
         .binaryTarget(
             name: "WebRTC",
@@ -16,7 +17,7 @@ let package = Package(
         .target(name: "TheaAudio", dependencies: ["WebRTC"]),
         // How Thea looks and moves, shared by the app and the camera.
         .target(name: "TheaFigure"),
-        .target(name: "TheaKit", dependencies: ["WebRTC", "TheaNet", .target(name: "TheaAudio", condition: .when(platforms: [.macOS])), "TheaFigure"],
+        .target(name: "TheaKit", dependencies: ["WebRTC", "TheaNet", .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS])), .target(name: "TheaAudio", condition: .when(platforms: [.macOS])), "TheaFigure"],
                 linkerSettings: [.linkedLibrary("resolv"), .linkedFramework("Security"), .linkedFramework("SystemConfiguration"), .linkedFramework("CoreFoundation"), .linkedFramework("IOKit", .when(platforms: [.macOS]))]),
         .executableTarget(name: "Thea", dependencies: ["TheaKit"], linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"], .when(platforms: [.macOS]))]),
         // Signed and bundled by build.sh as a camera system extension.

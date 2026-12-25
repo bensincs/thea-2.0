@@ -64,6 +64,13 @@ private final class ClearReel {
         }
         if still { return }; try reel.close(); print("room")
     }
+    if wanted.contains("versions") {
+        let model = AppModel(api: api, defaults: UserDefaults(suiteName: "thea-film")!); NSApplication.shared.appearance = NSAppearance(named: .darkAqua); model.start(); try await Task.sleep(for: .seconds(4))
+        let page = Stage(MainWindow(model: model, page: .updates), size: CGSize(width: 1000, height: 760), spot: .zero, dir: dir)
+        for (name, state) in [("ready", "{}"), ("busy", "{\"state\":\"preparing\"}"), ("failed", "{\"state\":\"failed\",\"message\":\"0.5.0 did not start, so 0.4.0 was put back. Nothing was lost.\"}")] {
+            var ask = URLRequest(url: URL(string: "http://127.0.0.1:4384/update")!); ask.httpMethod = "POST"; ask.httpBody = Data(state.utf8); _ = try await URLSession.shared.data(for: ask); try await Task.sleep(for: .seconds(17)); try page.still("updates-" + name, ruler: false)
+        }
+    }
     if wanted.contains("signin") {
         // Pictures of the accounts list and its steps. Only ones that show a code: others would open a browser here.
         let model = AppModel(api: api, defaults: UserDefaults(suiteName: "thea-film")!); NSApplication.shared.appearance = NSAppearance(named: .darkAqua); model.start(); try await Task.sleep(for: .seconds(4))

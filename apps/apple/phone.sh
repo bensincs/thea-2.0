@@ -6,19 +6,25 @@ cd "$(dirname "$0")"
 ./tailnet.sh
 kind=${1:-simulator}; out="$PWD/build/phone"
 mkdir -p "$out"
-swift build --product TheaProbe > /dev/null
+swift build --disable-keychain --product TheaProbe > /dev/null
 .build/debug/TheaProbe phone-icons "$out/Assets.xcassets"
-python3 Signing/phone.py "${THEA_TEAM_ID:-}" "$out"
-build() { xcodebuild -project "$out/Thea.xcodeproj" -scheme TheaPhone -configuration Release -derivedDataPath "$out/derived" "$@" build > "$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log" | sort -u; echo "Build failed. See $out/build.log"; exit 1; }; }
+store=; if [ "$kind" = store ] || [ "$kind" = upload ]; then
+  # A certificate and profile from the signing folder, so the App Store Connect key needs no right to make them.
+  store=store; . Signing/keychain.sh; open_keychain distribution.cer distribution.key; export THEA_TEAM_ID=$(identity "Apple Distribution" | sed 's/.*(\(.*\))$/\1/'); profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  mkdir -p "$profiles"; cp "$THEA_SIGNING/TheaPhone.mobileprovision" "$profiles/$(security cms -D -i "$THEA_SIGNING/TheaPhone.mobileprovision" 2>/dev/null | plutil -extract UUID raw -).mobileprovision"
+fi
+python3 Signing/phone.py "${THEA_TEAM_ID:-}" "$out" $store
+build() { xcodebuild -packageAuthorizationProvider netrc -project "$out/Thea.xcodeproj" -scheme TheaPhone -configuration Release -derivedDataPath "$out/derived" "$@" build > "$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log" | sort -u; echo "Build failed. See $out/build.log"; exit 1; }; }
 if [ "$kind" = simulator ]; then
   build -sdk iphonesimulator -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO ARCHS=arm64
   app="$out/derived/Build/Products/Release-iphonesimulator/Thea.app"; [ -d "$app" ] || { echo "Xcode produced no app."; exit 1; }; echo "Built $app"
 elif [ "$kind" = store ] || [ "$kind" = upload ]; then
   : "${THEA_TEAM_ID:?}" "${THEA_SIGNING:?}" "${THEA_KEY_ID:?}" "${THEA_KEY_ISSUER:?}"
-  key=(-allowProvisioningUpdates -authenticationKeyPath "$THEA_SIGNING/AuthKey_$THEA_KEY_ID.p8" -authenticationKeyID "$THEA_KEY_ID" -authenticationKeyIssuerID "$THEA_KEY_ISSUER")
+  key=(-authenticationKeyPath "$THEA_SIGNING/AuthKey_$THEA_KEY_ID.p8" -authenticationKeyID "$THEA_KEY_ID" -authenticationKeyIssuerID "$THEA_KEY_ISSUER")
   rm -rf "$out/Thea.xcarchive" "$out/store"; where=export; [ "$kind" = store ] || where=upload
-  xcodebuild -project "$out/Thea.xcodeproj" -scheme TheaPhone -configuration Release -derivedDataPath "$out/derived" -destination "generic/platform=iOS" -archivePath "$out/Thea.xcarchive" "${key[@]}" archive > "$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log" | sort -u; echo "Build failed. See $out/build.log"; exit 1; }
-  plutil -create xml1 "$out/export.plist"; for pair in method:app-store-connect destination:$where teamID:$THEA_TEAM_ID signingStyle:automatic; do plutil -insert "${pair%%:*}" -string "${pair#*:}" "$out/export.plist"; done
+  xcodebuild -packageAuthorizationProvider netrc -project "$out/Thea.xcodeproj" -scheme TheaPhone -configuration Release -derivedDataPath "$out/derived" -destination "generic/platform=iOS" -archivePath "$out/Thea.xcarchive" archive > "$out/build.log" 2>&1 || { grep -E "error:" "$out/build.log" | sort -u; echo "Build failed. See $out/build.log"; exit 1; }
+  plutil -create xml1 "$out/export.plist"; for pair in method:app-store-connect destination:$where teamID:$THEA_TEAM_ID signingStyle:manual "signingCertificate:Apple Distribution"; do plutil -insert "${pair%%:*}" -string "${pair#*:}" "$out/export.plist"; done
+  plutil -insert provisioningProfiles -xml "<dict><key>app.theaagent</key><string>Thea App Store</string></dict>" "$out/export.plist"
   xcodebuild -exportArchive -archivePath "$out/Thea.xcarchive" -exportOptionsPlist "$out/export.plist" -exportPath "$out/store" "${key[@]}" > "$out/export.log" 2>&1 || { grep -iE "error" "$out/export.log" | sort -u; echo "Export failed. See $out/export.log"; exit 1; }
   [ "$kind" = upload ] && echo "Sent to TestFlight." || ls -lh "$out/store"
 else

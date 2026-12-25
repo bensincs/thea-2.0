@@ -44,6 +44,8 @@ enum CoreAudioDevices {
     nonisolated static let prefix = "app.theaagent."
     nonisolated static let virtualNames = ["Microsoft Teams Audio"]
     @Published public private(set) var installed = false
+    /// The devices on this Mac are not the ones this app came with.
+    @Published public private(set) var outdated = false
     @Published public private(set) var running = false
     @Published public private(set) var error: String?
     @Published public private(set) var microphones: [AudioDevice] = []
@@ -111,7 +113,7 @@ enum CoreAudioDevices {
     public func update() {
         func set<T: Equatable>(_ path: ReferenceWritableKeyPath<DeviceAudio, T>, _ value: T) { if self[keyPath: path] != value { self[keyPath: path] = value } }
         let mic = CoreAudioDevices.find(Self.prefix + "mic"), output = CoreAudioDevices.find(Self.prefix + "speaker")
-        set(\.installed, mic != nil && output != nil)
+        set(\.installed, mic != nil && output != nil); set(\.outdated, installed && Self.outdated(Self.source(Self.destination), Bundle.main.resourcePath.flatMap { Self.source($0 + "/TheaAudio.driver") }))
         set(\.microphones, Self.real(CoreAudioDevices.all(input: true))); set(\.speakers, Self.real(CoreAudioDevices.all(input: false)))
         set(\.usedByApp, [mic, output].compactMap { $0 }.contains(where: CoreAudioDevices.inUse))
         if installed, enableWhenInstalled { enableWhenInstalled = false; enabled = true; return }
@@ -135,6 +137,10 @@ enum CoreAudioDevices {
     // MARK: Driver
 
     private static let destination = "/Library/Audio/Plug-Ins/HAL/TheaAudio.driver"
+    /// What a driver was built from. Every build is signed afresh, so the files themselves always differ.
+    private static func source(_ path: String) -> String? { NSDictionary(contentsOfFile: path + "/Contents/Info.plist")?["TheaSource"] as? String }
+    /// Drivers from 0.3.0 and before do not say, and were all built from this.
+    nonisolated static func outdated(_ here: String?, _ bundled: String?) -> Bool { bundled != nil && (here ?? "00f482caed561a16") != bundled }
     public func install() {
         guard let source = Bundle.main.url(forResource: "TheaAudio", withExtension: "driver")?.path else { error = "This build does not include the audio devices."; return }
         administrator("/bin/rm -rf \(Self.destination) && /usr/bin/ditto \(Self.quote(source)) \(Self.destination) && /usr/sbin/chown -R root:wheel \(Self.destination) && /bin/chmod -R u=rwX,go=rX \(Self.destination) && /usr/bin/killall coreaudiod")

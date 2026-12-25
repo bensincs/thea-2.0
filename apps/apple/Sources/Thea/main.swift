@@ -36,7 +36,7 @@ import UserNotifications
         }
         // Clicking her or pressing the shortcut shows the choice; it never takes the call by itself.
         model.onElsewhere = { [weak self] in self?.showPopover() }
-        model.start(); Newer.shared.start(); model.audio.start(); model.camera.start()
+        model.start(); Newer.shared.start { [model] in !model.inCall && model.state != .connecting && !model.audio.usedByApp && !model.camera.watched }; model.audio.start(); model.camera.start()
         floating = FloatingThea(model: model) { [weak self] in self?.openWindow() }
     }
     private var shown: AppModel.Icon?

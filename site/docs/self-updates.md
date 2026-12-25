@@ -5,7 +5,7 @@ order: 8
 ---
 
 **This only works when she runs [from source](development.md#running-her-from-source).** An installed Thea has no source code to
-change; she gets new versions with `thea update`. It is off by default. To allow it, set `THEA_RELEASES_ENABLED=true` in `.env` and
+change; she gets [new versions](server.md#updates) instead. It is off by default. To allow it, set `THEA_RELEASES_ENABLED=true` in `.env` and
 run her [under the supervisor](#running-under-the-supervisor).
 
 Ask: *"Make your reminders say the weekday."* She changes her own code, and you get a tested update, or
@@ -32,6 +32,12 @@ identity rules, `AGENTS.md`, and the list of checks. An update that touches any 
 [a release by hand](#releasing-by-hand). The installed supervisor runs from outside her code.
 
 These are checks against mistakes, **not containment**: she has your account's shell.
+
+## New versions
+
+Under the supervisor, she can take [new versions](server.md#updates) from the Updates page too. The supervisor checks that the release is signed,
+merges it with the changes she has made, and puts the result through the same tests and trial. If they clash, or the release changes
+how her database is laid out, it stops and says so, and needs [a release by hand](#releasing-by-hand).
 
 ## Running under the supervisor
 

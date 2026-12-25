@@ -5,11 +5,11 @@ cd "$(dirname "$0")"
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' ../../package.json | head -1)
 # The download works on every Mac. Local builds are for this one, which is quicker.
 kinds=(); [ -z "${THEA_RELEASE_SIGN:-}" ] || kinds=(--arch arm64 --arch x86_64)
-build() { swift build -c release ${kinds[@]+"${kinds[@]}"} -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
+build() { swift build --disable-keychain -c release ${kinds[@]+"${kinds[@]}"} -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
 ./tailnet.sh
 mkdir -p build
 Driver/build.sh
-swift test 2>&1 | tail -n 25
+swift test --disable-keychain 2>&1 | tail -n 25
 build --product Thea
 build --product TheaCamera
 bin=$(build --show-bin-path)
@@ -17,13 +17,16 @@ app=build/Thea.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"; plutil -replace CFBundleVersion -string "$version" "$app/Contents/Info.plist"
-[ -z "${THEA_DOWNLOADS:-}" ] || plutil -replace TheaDownloads -string "$THEA_DOWNLOADS" "$app/Contents/Info.plist"
+# Without this, the app never looks for updates.
+[ -z "${THEA_DOWNLOADS:-}" ] || plutil -replace SUFeedURL -string "$THEA_DOWNLOADS/latest/download/appcast.xml" "$app/Contents/Info.plist"
 rm -rf build/Thea.iconset; mkdir -p build/Thea.iconset
 .build/debug/TheaProbe icon build/Thea.iconset build/standby.png
 iconutil -c icns build/Thea.iconset -o "$app/Contents/Resources/Thea.icns"
 cp -R build/TheaAudio.driver "$app/Contents/Resources/"
 cp "$bin/Thea" "$app/Contents/MacOS/"
-cp -R "$bin/WebRTC.framework" "$app/Contents/Frameworks/"
+cp -R "$bin/WebRTC.framework" "$bin/Sparkle.framework" "$app/Contents/Frameworks/"
+# Only needed by sandboxed apps.
+rm -rf "$app/Contents/Frameworks/Sparkle.framework/"{XPCServices,Versions/B/XPCServices}
 camera="$app/Contents/Library/SystemExtensions/app.theaagent.camera.systemextension"
 mkdir -p "$camera/Contents/MacOS"
 cp "$bin/TheaCamera" "$camera/Contents/MacOS/"
@@ -62,6 +65,7 @@ elif [ -n "${THEA_TEAM_ID:-}" ]; then
 fi
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" "$app/Contents/Resources/TheaAudio.driver"
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" "$app/Contents/Frameworks/WebRTC.framework"
+for part in Versions/B/Autoupdate Versions/B/Updater.app ""; do codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" "$app/Contents/Frameworks/Sparkle.framework/$part"; done
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${cameraRights[@]+"${cameraRights[@]}"} "$camera"
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${appRights[@]+"${appRights[@]}"} "$app"
 codesign --verify --deep --strict "$app"

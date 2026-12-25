@@ -76,12 +76,16 @@ something new, and the first when an older app or server would stop working with
 
 ```sh
 node scripts/release.mjs                      # builds both processors into .local/release; publishes nothing
-git tag v0.1.0 && git push origin v0.1.0      # publishes, if everything below passes
+git tag v1.2.3 && git push origin v1.2.3      # publishes, if everything below passes
 ```
 
-The tag must match `package.json`. GitHub then runs the checks, builds the downloads, and on fresh Intel and ARM machines
-[installs, sets up, crashes, updates, breaks, restores and removes her](../../scripts/test-install.sh). Only then does it publish. Run the **Release**
-workflow by hand to do all that without publishing.
+The tag must match `package.json`. GitHub runs the checks, builds the server, and on fresh Intel and ARM machines
+[installs, sets up, crashes, updates, breaks, restores and removes her](../../scripts/test-install.sh). Then it waits for the owner to approve the run,
+builds and signs the Mac app, sends the iPhone app to TestFlight, and publishes everything together. Run the **Release** workflow by hand to do the
+server's part without publishing.
+
+Installed copies update from that release, so it is signed: `update.json` says what it is, `SHA256SUMS` covers every file, and `SHA256SUMS.sig` is made
+with a key that only the approved run can use. Servers, the supervisor and the Mac app hold the public half and refuse anything else.
 
 To try a build yourself, serve `.local/release` as `latest/download` and set `THEA_RELEASES` to that address. `THEA_DIR` and
 `THEA_SERVICE` install it beside another Thea.
@@ -89,17 +93,17 @@ To try a build yourself, serve `.local/release` as `latest/download` and set `TH
 Downloads are checked against `SHA256SUMS` from the same release. They are not signed yet. Database changes must
 only add: an update that fails goes back to the copy made just before it.
 
-## Releasing the Mac app
+## Building the apps for a release
 
-`apps/apple/release.sh` makes `Thea.dmg`, signed with a Developer ID and checked by Apple, for Apple silicon and Intel. It takes its version from the
-root `package.json`. It needs a private folder with the certificate, its key, the profile and an App Store Connect key; the top of the script says which.
-Add the file to the same release:
+GitHub does this for every release. By hand, on a Mac with a private folder that holds the certificates, profiles and keys:
 
 ```sh
-gh release upload v0.3.0 build/Thea.dmg
+./release.sh          # build/Thea.dmg, signed and checked by Apple, and the signed update feed
+./phone.sh store      # the App Store build; "upload" also sends it to TestFlight
 ```
 
-The app looks at the latest release twice a day, and says when there is a newer one.
+The top of [release.sh](../../apps/apple/release.sh) says what the folder needs. A copy built any other way never looks for updates. The Mac app updates itself
+with [Sparkle](https://sparkle-project.org). When `Driver/TheaAudio.c` changes, it asks for the owner's password to replace the audio devices.
 
 ## The website
 

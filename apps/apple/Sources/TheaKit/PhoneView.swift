@@ -75,6 +75,7 @@ struct TalkPage: View {
     }
     private var hint: String {
         if !model.online { return "Trying \(model.server.host ?? "the server")…" }
+        if let text = model.mismatch { return text }
         if model.elsewhere != nil { return model.elsewhereHint }
         if let text = model.message ?? model.share.message { return text }
         if model.share.source == .camera { return model.muted ? "She can see, but cannot hear you." : "She can see this. Just ask." }

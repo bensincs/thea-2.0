@@ -27,8 +27,18 @@ herself after a crash.
 alone: without Azure there is no voice, without Rex jobs wait on the board. Setting her up needs an Azure sign-in,
 but if it runs out later she keeps working on WhatsApp and jobs.
 
-An update waits until nobody is talking to her, copies her database, and switches. If the new version does not
-start within a minute, the old version and that copy come back.
+## Updates
+
+**She updates by herself**, at night, a day after a release. The Mac app does too, when you are not using it. **Updates** in the Mac app
+shows the version of each part, updates them when you ask, and turns this off. `thea update` does the server's part in a terminal.
+
+The server waits until nobody is talking to her, copies her database, and switches. If the new version does not
+start within a minute, the old version and that copy come back. A version that failed is not tried again until you ask.
+
+Every release is signed, and she and the app refuse one that is not. An update brings its own Node, Pi, job board and Tailscale. Rex and the
+Azure CLI are yours to update. On an iPhone, turn on automatic updates in TestFlight.
+
+From 0.3.0 or before, do it by hand once: run `thea update`, and [download the Mac app](https://theaagent.app/install/) again.
 
 ## Configuring her
 

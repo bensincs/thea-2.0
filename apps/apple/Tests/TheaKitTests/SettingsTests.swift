@@ -5,7 +5,7 @@ import XCTest
 @testable import TheaKit
 
 final class SettingsTests: XCTestCase {
-    func testOnlyALaterVersionIsOffered() { XCTAssertTrue(Newer.isNewer("0.10.0", than: "0.9.9")); XCTAssertFalse(Newer.isNewer("0.3.0", than: "0.3.0")); XCTAssertFalse(Newer.isNewer("0.2.9", than: "0.3.0")) }
+    func testAudioDevicesAreOnlyReplacedWhenTheyChanged() { XCTAssertFalse(DeviceAudio.outdated(nil, "00f482caed561a16")); XCTAssertTrue(DeviceAudio.outdated(nil, "new")); XCTAssertFalse(DeviceAudio.outdated("new", "new")); XCTAssertFalse(DeviceAudio.outdated("old", nil)) }
     func testServerAddressesPeopleType() throws {
         for (typed, expected) in ["4310": "http://127.0.0.1:4310", "localhost:4310": "http://127.0.0.1:4310", " http://localhost:4311/ ": "http://127.0.0.1:4311", "thea.example.com": "https://thea.example.com", "https://thea.example.com:8443/path?x=1#y": "https://thea.example.com:8443"] { XCTAssertEqual(try Server.parse(typed).absoluteString, expected, typed) }
         for bad in ["", "   ", "http://thea.example.com", "ftp://127.0.0.1", "https://user:secret@thea.example.com", "not a url"] { XCTAssertThrowsError(try Server.parse(bad), bad) }

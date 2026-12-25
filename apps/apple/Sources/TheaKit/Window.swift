@@ -18,7 +18,7 @@ public struct MainWindow: View {
             case .sound: "How she hears you, and how to bring her into other apps."
             case .camera: "A webcam that shows you with Thea in the room."
             case .server: "Where she runs, how she talks and thinks, and how she is kept safe."
-            case .updates: "Changes Thea has made to herself, tested before release."
+            case .updates: "The version of each part of Thea, and changes she has made to herself."
             }
         }
         static let groups: [(String?, [Page])] = [(nil, [.today, .whiteboard, .conversation, .memory, .appearance]), ("Connected", [.whatsapp, .sound, .camera]), ("Set up", [.server, .updates])]
@@ -79,7 +79,7 @@ private struct Sidebar: View {
                     ForEach(group.1) { item($0) }
                 }
             } }
-            NewerNotice()
+            NewerNotice(model: model) { page = .updates }
         }.padding(.horizontal, 12).padding(.top, 38).padding(.bottom, 12).frame(width: 212).background(side)
     }
     private var hint: String? {

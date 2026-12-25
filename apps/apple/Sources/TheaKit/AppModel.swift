@@ -16,8 +16,13 @@ public struct Notice: Equatable { public let title, body: String }
     @Published public internal(set) var brain: Brain?
     @Published public internal(set) var autonomy: Autonomy?
     @Published public internal(set) var releases: Releases?
+    /// The kind of conversation the app and server have. It matches API in the server's version.ts.
+    static let api = 1
+    /// Set when the app and her server are too far apart to work together.
+    @Published public internal(set) var mismatch: String?
     #if os(macOS)
     @Published public internal(set) var accounts: Accounts?
+    @Published public internal(set) var updates: ServerUpdates?
     #endif
     @Published public internal(set) var whatsapp: WhatsAppStatus?
     @Published public internal(set) var identity: Identity?
@@ -189,6 +194,7 @@ public struct Notice: Equatable { public let title, body: String }
                 do {
                     let boot = try await self.api.bootstrap()
                     self.apply(boot.snapshot)
+                    let theirs = boot.api ?? 1; self.mismatch = theirs == Self.api ? nil : theirs < Self.api ? "Her server is too old for this app. Update the server." : "This app is too old for her server. Update the app."
                     // macOS withholds the stream response until its first byte, up to 15 seconds.
                     // Bootstrap already proved the connection, and the cursor replays anything missed.
                     self.online = true; self.connectionError = nil
@@ -208,7 +214,7 @@ public struct Notice: Equatable { public let title, body: String }
         api.point(to: url); server = url; defaults.set(url.absoluteString, forKey: Server.key)
         call = nil; turns = []; jobs = []; approvals = []; brain = nil; autonomy = nil; releases = nil; whatsapp = nil; identity = nil; reminders = nil; config = nil; backup = nil; pairing = false; actionError = nil
         #if os(macOS)
-        accounts = nil
+        accounts = nil; updates = nil
         #endif
         start()
     }
@@ -357,6 +363,17 @@ public struct Notice: Equatable { public let title, body: String }
     public func configure(_ change: [String: Any]) async -> String? {
         do { try await api.post("/api/settings", change, timeout: 90); await loadConfig(); return nil } catch { await loadConfig(); return error.localizedDescription }
     }
+    #if os(macOS)
+    func loadUpdates() async { if online, let value: ServerUpdates = try? await api.get("/api/updates"), value != updates { updates = value } }
+    /// The server first, because an app may need the newer one. A server that fails leaves the app alone.
+    func updateEverything() {
+        Task {
+            do { try await api.post("/api/updates/start") } catch { actionError = error.localizedDescription; return }
+            repeat { try? await Task.sleep(for: .seconds(2)); await loadUpdates() } while updates?.step?.active == true || !online
+            if updates?.step?.state == "done" { Newer.shared.updateNow() }
+        }
+    }
+    #endif
     /// WhatsApp and self-updates have no event stream.
     public func refresh() async {
         guard online else { return }
@@ -365,5 +382,8 @@ public struct Notice: Equatable { public let title, body: String }
         if let value: Reminders = try? await api.get("/api/reminders"), value != reminders { reminders = value }
         if let value: Identity = try? await api.get("/api/identity"), value != identity { identity = value }
         if let value: Releases = try? await api.get("/api/releases") { releases = value }
+        #if os(macOS)
+        await loadUpdates()
+        #endif
     }
 }

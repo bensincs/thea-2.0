@@ -1,5 +1,6 @@
-# Pushing a tag like v1.2.3 builds the server, tries it on fresh machines, then publishes it.
-# Run by hand, it does everything except publish.
+# Pushing a tag like v1.2.3 builds the server and tries it on fresh machines. Then it waits for the owner's approval, builds and
+# signs the apps, sends the iPhone one to TestFlight, and publishes everything together. Installed copies update from that.
+# Run by hand, it only builds and tries the server: the signing keys belong to the "release" environment, which tags alone can use.
 name: Release
 on:
   push:
@@ -45,18 +46,63 @@ jobs:
       - run: sudo loginctl enable-linger "$USER" && sleep 2 && bash scripts/test-install.sh --throwaway
       - if: failure()
         run: XDG_RUNTIME_DIR=/run/user/$(id -u) journalctl --user --no-pager -n 100
-  publish:
+  apps:
     if: github.ref_type == 'tag'
     needs: try
+    runs-on: xcode-27
+    environment: release
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      THEA_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+      THEA_KEY_ISSUER: ${{ secrets.APPLE_KEY_ISSUER }}
+      THEA_DOWNLOADS: ${{ github.server_url }}/${{ github.repository }}/releases
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/tailnet/go.mod
+          cache: false
+      - name: Signing files
+        env:
+          FILES: ${{ secrets.SIGNING_FILES }}
+        run: |
+          umask 077; mkdir "$RUNNER_TEMP/signing"; printf '%s' "$FILES" | base64 -d | tar -xzf - -C "$RUNNER_TEMP/signing"
+          echo "THEA_SIGNING=$RUNNER_TEMP/signing" >> "$GITHUB_ENV"
+      - run: apps/apple/release.sh
+      - run: apps/apple/phone.sh store
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      # The signature covers every file, so it comes last.
+      - run: cp apps/apple/build/Thea.dmg apps/apple/build/appcast.xml release/ && node scripts/sign.mjs release "$THEA_SIGNING/update.key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed
+          path: release
+          compression-level: 0
+          retention-days: 3
+      - run: apps/apple/phone.sh upload
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/signing"
+  publish:
+    needs: apps
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release
+          name: signed
           path: release
-      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --title "Thea ${GITHUB_REF_NAME#v}" --generate-notes
+      # A draft first, so nobody can find a release that is still missing files.
+      - run: |
+          gh release create "$GITHUB_REF_NAME" release/* --draft --repo "$GITHUB_REPOSITORY" --title "Thea ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
   # What a new owner does, from the public download.

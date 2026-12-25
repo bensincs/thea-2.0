@@ -25,7 +25,7 @@ window has the rest.
 | **Sound** | Her microphone and speaker, Meeting mode, using her in other apps, shortcuts |
 | **Camera** | [Thea Camera](meetings.md#thea-camera) |
 | **Server** | [Connection, voice, brain, workers and backups](server.md#configuring-her) |
-| **Updates** | [Changes she has made to herself](self-updates.md) |
+| **Updates** | [The version of each part](server.md#updates), and [changes she has made to herself](self-updates.md) |
 
 Appearance keeps two kinds of setting apart. Her colour and head size are kept by the server, so she
 is the same everywhere; you can also just ask her to change. Theme and desktop settings belong to

@@ -3,7 +3,7 @@
 import { SignIns } from "../packages/brain/src/signin.js";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { once } from "node:events"; import { mkdirSync, writeFileSync } from "node:fs"; import { mkdtemp, rm } from "node:fs/promises"; import { createServer } from "node:http"; import { tmpdir } from "node:os"; import { join, resolve } from "node:path"; import { randomUUID } from "node:crypto";
-import { createApp } from "../apps/server/src/app.js"; import { foundryTransport } from "@thea/voice"; import { Store } from "@thea/db"; import { marker, type BoardTask } from "@thea/vikunja";
+import { createApp } from "../apps/server/src/app.js"; import { Updates, type Step } from "../apps/server/src/updates.js"; import { foundryTransport } from "@thea/voice"; import { Store } from "@thea/db"; import { marker, type BoardTask } from "@thea/vikunja";
 // The sign-in screens are real, but use an empty place of their own rather than this machine's accounts.
 const demoSignIns = new SignIns(() => ModelRuntime.create({ authPath: tmpdir() + "/thea-film-auth.json", modelsPath: null })), realList = demoSignIns.list.bind(demoSignIns);
 demoSignIns.list = async () => ({ ...await realList(), accounts: [{ id: "anthropic", name: "Anthropic", models: 16, removable: true }, { id: "github-copilot", name: "GitHub Copilot", models: 26, removable: true }] });
@@ -22,7 +22,9 @@ const answers: [RegExp, string][] = [
 ];
 // Last night's backup worked, and must be on record before she starts.
 { const before = new Store(join(dir, "film.db")); before.db.prepare("INSERT INTO settings(key,value) VALUES('backup',?)").run(JSON.stringify({ last: Date.now() - 3600_000 })); before.close(); }
+let step: Step | undefined; const latest = { version: "0.5.0", commit: "", date: new Date().toISOString(), api: 1, sums: "", from: "" };
 const app = createApp({
+  version: "0.4.0", updates: (store, timezone) => new Updates(store, { version: "0.4.0", downloads: "", timezone, look: async () => latest, updater: { step: () => step, async start() { step = { version: "0.5.0", state: "preparing", time: Date.now() }; } } }),
   dbPath: join(dir, "film.db"), iconsDir: resolve(".local/icons"), repos: { site: dir }, voicePolicy: {}, autonomy: { enabled: true, intervalMs: 0 },
   whatsapp: { dir, first: { enabled: true, allow: ["447700900123"] } },
   whatsappTransport: { async open(events) { phone = events as never; events.status("connected"); return undefined as never; }, connected: () => online, account: () => "447700900456", messageId: () => randomUUID(), async send() {}, async close() {} } as never,
@@ -55,6 +57,7 @@ const control = createServer(async (req, res) => {
     else if (path === "turn") app.store.turn("film", data.speaker, data.key ?? randomUUID(), data.text, true);
     else if (path === "progress") app.jobs.transition(live.id, "running" as never, data.text); else if (path === "finish") app.jobs.finish(live.id, data.text); else if (path === "remember") app.identity.remember(data.text, data.kind);
     else if (path === "whatsapp") { online = data.state === "connected"; phone?.status(data.state); if (data.state === "pairing") phone?.qr("2@" + randomUUID() + randomUUID() + randomUUID() + ",film," + randomUUID()); }
+    else if (path === "update") step = data.state ? { version: "0.5.0", time: Date.now(), ...data } : undefined;
     else if (path === "brain") { brain = { ...brain, state: data.state }; said(brain); } else if (path === "call") app.voice.status = data; else if (path === "style") app.server.emit("x");
     else out = "unknown";
   } catch (error) { out = (error as Error).message; } res.end(JSON.stringify(out)); if (out !== "ok") console.log("CONTROL", path, out);
