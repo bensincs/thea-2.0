@@ -10,6 +10,8 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 site=$(mktemp -d); tools=$(mktemp -d); home=$HOME/.local/share/thea; arch=$(node -p process.arch); version=$(node -p 'require("./package.json").version')
 [ ! -e "$home" ] || { echo "$home already exists."; exit 1; }
 trap 'kill "${server:-}" 2>/dev/null || true; rm -rf "$site" "$tools"' EXIT
+# A signing key of its own, as the real one is not here.
+export THEA_UPDATE_KEY; THEA_UPDATE_KEY=$(node -e 'const k=require("crypto").generateKeyPairSync("ed25519").privateKey.export({format:"jwk"}),b=v=>Buffer.from(v,"base64url").toString("base64");require("fs").writeFileSync(process.argv[1],b(k.d));console.log(b(k.x))' "$tools/update.key")
 step() { printf '\n== %s\n' "$*"; }
 fails() { if "$@" >"$tools/out" 2>&1; then cat "$tools/out"; echo "That should have failed: $*"; exit 1; fi; cat "$tools/out"; }
 
@@ -24,7 +26,7 @@ new DatabaseSync(process.env.THEA_HOME + "/.local/thea.db").exec("UPDATE setting
 J
   tar -czf "$site/download/v$1/$name.tar.gz" -C "$tools/build" "$name"; rm -rf "$tools/build"
   sed 's#@RELEASES@#http://127.0.0.1:8099#' deploy/install.sh > "$site/download/v$1/install.sh"
-  (cd "$site/download/v$1" && sha256sum -- * > "$tools/sums" && mv "$tools/sums" SHA256SUMS)
+  THEA_VERSION=$1 node scripts/sign.mjs "$site/download/v$1" "$tools/update.key" >/dev/null
 }
 latest() { mkdir -p "$site/latest"; ln -sfn "$site/download/v$1" "$site/latest/download"; }
 cat > "$tools/note.cjs" <<'J'
@@ -34,7 +36,7 @@ console.log(db.prepare("SELECT value FROM settings WHERE key='test'").get()?.val
 J
 note() { "$home/current/node/bin/node" "$tools/note.cjs" "$home/.local/thea.db" "$@"; }
 first() { "$thea" status | head -n 1; }
-publish "$version"; publish 99.0.1; publish 99.0.2 broken; latest "$version"
+publish "$version"; publish 99.0.1; publish 99.0.2 broken; publish 99.0.3; latest "$version"
 python3 -m http.server 8099 --bind 127.0.0.1 --directory "$site" >/dev/null 2>&1 & server=$!; sleep 1
 install() { curl -fsSL "$THEA_RELEASES/latest/download/install.sh" | sh; }
 
@@ -65,8 +67,20 @@ step 'Updates and keeps her data'
 note kept; latest 99.0.1; "$thea" update; [ "$(note)" = kept ]; [ "$(first)" = 'Thea 99.0.1: running' ]; fails "$thea" update "$version"
 step 'Puts the old version and her data back when an update is broken'
 latest 99.0.2; fails "$thea" update; [ "$(note)" = kept ]; [ "$(first)" = 'Thea 99.0.1: running' ]
+step 'Updates from the app, and says how it went'
+printf 'THEA_RELEASES=%s\nTHEA_UPDATE_KEY=%s\n' "$THEA_RELEASES" "$THEA_UPDATE_KEY" >> "$home/.env"; "$thea" restart
+cat > "$tools/app.mjs" <<'J'
+const at = "http://127.0.0.1:4399", wait = ms => new Promise(done => setTimeout(done, ms)), [wanted, version] = process.argv.slice(2);
+const call = async (path, data) => { const hello = await fetch(at + "/api/bootstrap"), { csrf } = await hello.json(); return (await fetch(at + path, { method: data ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Thea-Csrf": csrf, Cookie: hello.headers.get("set-cookie").split(";")[0] }, ...(data ? { body: JSON.stringify(data) } : {}) })).json(); };
+console.log(await call("/api/updates/start", {})); let now;
+for (let i = 0; i < 150; i++) { await wait(1000); now = await call("/api/updates").catch(() => undefined); if (now?.step?.version === version && ["done", "failed"].includes(now.step.state)) break; }
+console.log(now); process.exit(now?.step?.version === version && now.step.state === wanted ? 0 : 1);
+J
+node "$tools/app.mjs" failed 99.0.2; [ "$(note)" = kept ]; [ "$(first)" = 'Thea 99.0.1: running' ]; latest 99.0.3; node "$tools/app.mjs" done 99.0.3; [ "$(note)" = kept ]; [ "$(first)" = 'Thea 99.0.3: running' ]
+step 'Refuses a release someone else signed'
+publish 99.0.4; echo AAAA > "$site/download/v99.0.4/SHA256SUMS.sig"; latest 99.0.4; fails "$thea" update; grep -q 'not signed' "$tools/out"; [ "$(first)" = 'Thea 99.0.3: running' ]
 step 'Refuses a damaged download'
-echo x >> "$site/download/v99.0.2/thea-server-99.0.2-linux-$arch.tar.gz"; fails "$thea" update; grep -q damaged "$tools/out"
+publish 99.0.5; latest 99.0.5; echo x >> "$site/download/v99.0.5/thea-server-99.0.5-linux-$arch.tar.gz"; fails "$thea" update; grep -q damaged "$tools/out"
 step 'Uninstalls'
 "$thea" uninstall; [ -e "$home/.env" ]; [ ! -e "$home/versions" ]; latest "$version"; install >/dev/null; "$thea" start >/dev/null; [ "$(note)" = kept ]; "$thea" uninstall --purge --yes; [ ! -e "$home" ]
 printf '\nAll passed.\n'

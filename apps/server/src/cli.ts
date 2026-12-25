@@ -16,7 +16,8 @@ import { azure, checks, models, pi, run, workers, type Check, type Health } from
 import { readEnv, writeEnv } from "./env.js";
 import { createBackupStorage, createVoice, findVoice, type VoiceModel } from "./foundry.js";
 import { foreign, inside, installed, removeUnits, restart, service, start, stop, systemctl, writeUnits } from "./service.js";
-import { newer, pick, release, VERSION } from "./version.js";
+import { latest, newer, pick, release } from "./version.js";
+import { note } from "./updates.js";
 
 /** An installed copy lives in HOME/versions/1.2.3, with HOME/current pointing at the one in use. */
 const packaged = basename(dirname(repo.replace(/\/$/, ""))) === "versions";
@@ -208,22 +209,20 @@ async function backupAccount() {
 }
 
 const downloads = () => (process.env.THEA_RELEASES || release.downloads || "").replace(/\/$/, "");
-async function latest(version?: string) {
+async function find(version?: string) {
   if (!downloads()) throw new Stop("This copy does not know where updates come from. Set THEA_RELEASES.");
-  if (version && !VERSION.test(version)) throw new Stop("Give a version like 1.2.3.");
-  const from = version ? `${downloads()}/download/v${version}` : `${downloads()}/latest/download`, response = await fetch(from + "/SHA256SUMS", { signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
-  if (!response?.ok) throw new Stop(version ? `Version ${version} was not found.` : "Updates could not be checked.");
-  const found = pick(await response.text()); if (!found) throw new Stop(`There is no download for this kind of machine (linux ${process.arch}).`); return { ...found, from };
+  const release = await latest(downloads(), version), file = pick(release.sums); if (!file) throw new Stop(`There is no download for this kind of machine (linux ${process.arch}).`); return { ...file, from: release.from };
 }
 async function update(args: string[]) {
   if (!packaged) throw new Stop("This is a source checkout. Update it with Git; see site/docs/self-updates.md.");
-  const wanted = args.find(arg => !arg.startsWith("--")), found = await latest(wanted);
+  const wanted = args.find(arg => !arg.startsWith("--")), found = await find(wanted);
   if (found.version === release.version) { say(`Thea ${release.version} is ${wanted ? "already installed" : "the latest version"}.${installed() ? "" : ` Set her up with: ${service} start`}`); return; }
   if (!newer(found.version, release.version)) throw new Stop(`${found.version} is older than ${release.version}. Going back could lose data, so it is not supported.`);
   if (args.includes("--check")) { say(`Thea ${found.version} is available. You have ${release.version}.`); return; }
   // Asked from inside her own service, stopping it would also stop this.
-  if (inside()) { const sent = await run("systemd-run", "--user", "--collect", "--unit", `${service}-update-${Date.now()}`, "--setenv", "PATH=" + process.env.PATH, "--setenv", "THEA_SERVICE=" + service, ...(process.env.THEA_RELEASES ? ["--setenv", "THEA_RELEASES=" + process.env.THEA_RELEASES] : []), join(home, "current/bin/thea"), "update", found.version); if (!sent.ok) throw new Stop("The update could not be started."); say(`Updating to ${found.version} once nobody is talking to her.`); return; }
+  if (inside()) { const sent = await run("systemd-run", "--user", "--collect", "--unit", `${service}-update-${Date.now()}`, "--setenv", "PATH=" + process.env.PATH, "--setenv", "THEA_SERVICE=" + service, ...["THEA_RELEASES", "THEA_UPDATE_KEY"].flatMap(name => process.env[name] ? ["--setenv", `${name}=${process.env[name]}`] : []), join(home, "current/bin/thea"), "update", found.version); if (!sent.ok) throw new Stop("The update could not be started."); say(`Updating to ${found.version} once nobody is talking to her.`); return; }
   const target = join(home, "versions", found.version), work = join(home, "versions", ".new"); rmSync(work, { recursive: true, force: true }); mkdirSync(work, { recursive: true, mode: 0o700 });
+  note(home, { version: found.version, state: "preparing" });
   try {
     say(`Downloading Thea ${found.version}…`); const response = await fetch(`${found.from}/${found.file}`); if (!response.ok || !response.body) throw new Stop("The download failed.");
     const file = join(work, "thea.tar.gz"), hash = createHash("sha256");
@@ -231,7 +230,7 @@ async function update(args: string[]) {
     if (hash.digest("hex") !== found.sha256) throw new Stop("The download is damaged, so it was not installed.");
     mkdirSync(join(work, "app")); if (!(await run("tar", "-xzf", file, "-C", join(work, "app"), "--strip-components=1")).ok) throw new Stop("The download could not be unpacked.");
     rmSync(target, { recursive: true, force: true }); renameSync(join(work, "app"), target);
-  } finally { rmSync(work, { recursive: true, force: true }); }
+  } catch (error) { note(home, { version: found.version, state: "failed", message: error instanceof Stop ? error.message : "The download failed." }); throw error; } finally { rmSync(work, { recursive: true, force: true }); }
   // The new version switches itself in, so it can bring its own steps.
   process.exitCode = spawnSync(join(target, "bin/thea"), ["activate", ...(args.includes("--now") ? ["--now"] : [])], { stdio: "inherit" }).status ?? 1;
 }
@@ -239,8 +238,8 @@ async function update(args: string[]) {
 async function activate(args: string[]) {
   if (!installed()) return install();
   const before = basename(realpathSync(join(home, "current"))), database = resolve(home, settings().env.THEA_DB_PATH || ".local/thea.db"), saved = join(home, ".local/before-update", `${before}.db`);
-  if (!args.includes("--now")) for (let told = false; ; await sleep(3000)) { const now = await health(); if (!now || (now.voice === "off" && mind(now) !== "working")) break; if (!told) { say("Waiting until nobody is talking to her…"); told = true; } }
-  process.env.THEA_KEEP_PATH = "1"; say(`Switching from ${before} to ${release.version}…`); await stop();
+  if (!args.includes("--now")) for (let told = false; ; await sleep(3000)) { const now = await health(); if (!now || (now.voice === "off" && mind(now) !== "working")) break; note(home, { version: release.version, state: "waiting" }); if (!told) { say("Waiting until nobody is talking to her…"); told = true; } }
+  process.env.THEA_KEEP_PATH = "1"; say(`Switching from ${before} to ${release.version}…`); note(home, { version: release.version, state: "switching" }); await stop();
   try {
     mkdirSync(dirname(saved), { recursive: true, mode: 0o700 }); rmSync(saved, { force: true });
     if (existsSync(database)) { const db = new DatabaseSync(database); try { await backup(db, saved); } finally { db.close(); } chmodSync(saved, 0o600); }
@@ -248,11 +247,12 @@ async function activate(args: string[]) {
   } catch {
     say("The new version did not start. Putting the old one back…"); await systemctl("stop", service + ".service", service + "-board.service");
     if (existsSync(saved)) { for (const end of ["-wal", "-shm"]) rmSync(database + end, { force: true }); rmSync(database, { force: true }); const db = new DatabaseSync(saved); try { await backup(db, database); } finally { db.close(); } chmodSync(database, 0o600); }
-    link(before); await start(); throw new Stop(await healthy(before, 60) ? `Still running ${before}. Nothing was lost.` : "The old version did not start either. Look at: thea logs");
+    link(before); await start(); const back = await healthy(before, 60), message = back ? `Still running ${before}. Nothing was lost.` : "The old version did not start either. Look at: thea logs";
+    note(home, { version: release.version, state: "failed", message: back ? `${release.version} did not start, so ${before} was put back. Nothing was lost.` : message }); throw new Stop(message);
   }
   for (const name of readdirSync(join(home, "versions"))) if (![before, release.version].includes(name)) rmSync(join(home, "versions", name), { recursive: true, force: true });
   for (const name of readdirSync(dirname(saved))) if (name !== basename(saved)) rmSync(join(dirname(saved), name), { force: true });
-  say(`Thea ${release.version} is running.`);
+  note(home, { version: release.version, state: "done" }); say(`Thea ${release.version} is running.`);
 }
 async function uninstall(args: string[]) {
   if (!packaged) throw new Stop("This is a source checkout, so there is nothing to uninstall.");
@@ -265,7 +265,7 @@ async function status() {
   if (packaged && !installed()) { say(`Thea ${release.version} is downloaded but not set up. To do that: ${service} start`); return; }
   const now = await health(); say(`Thea ${release.version}${packaged ? "" : " (source checkout)"}: ${now ? now.version === release.version ? "running" : `running ${now.version || "an older version"}` : "not running"}`);
   if (now?.tailscale?.address) say("https://" + now.tailscale.address); else if (now) await network(false);
-  if (packaged && downloads()) { const next = await latest().catch(() => undefined); if (next && newer(next.version, release.version)) say(`Version ${next.version} is available: thea update`); }
+  if (packaged && downloads()) { const next = await find().catch(() => undefined); if (next && newer(next.version, release.version)) say(`Version ${next.version} is available: thea update`); }
 }
 const HELP = `Thea ${release.version}
 

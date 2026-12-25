@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {git,fingerprint,verifyProtected,freePort,launch,healthy,stopChild,prepare,promote,switchLink,root,prune,saveTicket} from './index.mjs';
+import {git,fingerprint,verifyProtected,freePort,launch,healthy,stopChild,prepare,promote,switchLink,root,prune,saveTicket,official} from './index.mjs';
 
 async function fixture(){
  const home=await mkdtemp(join(tmpdir(),'thea-release-')),source=join(home,'source'),port=await freePort();
@@ -46,6 +46,18 @@ test('a candidate that passes trial but crashes on real startup rolls back autom
  Object.assign(f.record,{state:'approved',approvedBy:'thea',reason:'Fixture startup failure'});
  await promote(f.home,f.record,f.owner,{stdio:'ignore',timeout:3000});assert.equal(f.record.state,'rolled_back');assert.equal(await realpath(join(root(f.home),'current')),f.source);await healthy(f.port,f.owner.child,false,undefined,3000);
  assert.ok((await readFile(f.record.backup)).length>0);
+ }finally{await f.close();}
+});
+test('a signed release is merged with her own changes, and refused when they clash or its tag moved',async()=>{
+ const f=await fixture();try{
+ const commit=async(text,file='ability.ts')=>{await writeFile(join(f.source,file),text);await git(f.source,'add','-A');await git(f.source,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','-qm',text);return(await git(f.source,'rev-parse','HEAD')).trim();};
+ await git(f.home,'init','-q');const start=f.record.base,release=async(text,version,file)=>{await git(f.source,'checkout','-q',start);const made=await commit(text,file);await git(f.source,'tag','v'+version);return made;};
+ const next=await release('export const policy="newer";','2.0.0','packages/policy/rules.ts'),clash=await release('theirs','3.0.0');
+ await git(f.source,'checkout','-q',start);await commit('hers');await switchLink(f.home,f.source);
+ const take=async(version,signed)=>{const record={id:randomUUID(),created:Date.now(),state:'preparing',goal:'Thea '+version,official:version,approvedBy:'owner',dbPath:f.dbPath,port:f.port};await official(f.home,record,{remote:f.source,signed:async()=>({commit:signed}),check:app=>f.build(app)});return record;};
+ const good=await take('2.0.0',next);assert.equal(good.state,'approved',good.error);assert.equal(await readFile(join(good.app,'ability.ts'),'utf8'),'hers');assert.match(await readFile(join(good.app,'packages/policy/rules.ts'),'utf8'),/newer/);
+ assert.match((await take('3.0.0',clash)).error,/clash/);assert.match((await take('2.0.0',clash)).error,/tag has moved/);
+ await commit('export const policy=false;','packages/policy/rules.ts');assert.match((await take('2.0.0',next)).error,/clash|protected/);
  }finally{await f.close();}
 });
 test('retention never breaks a retained job worktree or deletes provenance',async()=>{

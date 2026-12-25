@@ -2,7 +2,7 @@ import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdir,readFile,writeFile,rename,readdir,lstat,chmod,rm,symlink,realpath,open,copyFile} from 'node:fs/promises';
 import {resolve,join,dirname} from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash,createPublicKey,randomUUID,verify} from 'node:crypto';
 import {DatabaseSync,backup} from 'node:sqlite';
 import {createServer} from 'node:net';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -65,6 +65,30 @@ export async function prepare(home,record,options={}){
  }catch(error){record.state='failed';const message=String(error.message);record.error=/^(Protected paths|Commit all|Source symlinks|No built|Trial changed|Validation modified|Readiness timed|Candidate exited|Finished worker|yarn check failed|Validation timed|Immutable install)/.test(message)?message.slice(0,400):'Release preparation failed. Inspect the private check/trial logs.';}
  return saveTicket(home,record);
 }
+const KEY='e/9Oy/4+MGn42yWnhdQrAc5aVy7mCniXduKBBNFHiZE=',RELEASES='https://github.com/bensincs/thea-2.0/releases';
+/** What the signed release says it is. The request for it is not trusted. */
+export async function signedRelease(version,from=process.env.THEA_RELEASES||RELEASES,key=process.env.THEA_UPDATE_KEY||KEY){
+ if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Release refused: not a version.');
+ const get=async name=>{const r=await fetch(from.replace(/\/$/,'')+'/download/v'+version+'/'+name,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Release refused: it could not be downloaded.');return r.text();};
+ const sums=await get('SHA256SUMS'),signature=await get('SHA256SUMS.sig'),about=await get('update.json');
+ if(!verify(null,Buffer.from(sums),createPublicKey({format:'jwk',key:{kty:'OKP',crv:'Ed25519',x:Buffer.from(key,'base64').toString('base64url')}}),Buffer.from(signature.trim(),'base64'))||!sums.split('\n').includes(createHash('sha256').update(about).digest('hex')+'  update.json'))throw Error('Release refused: it is not signed.');
+ const found=JSON.parse(about);if(found.version!==version||!/^[a-f0-9]{40}$/.test(found.commit))throw Error('Release refused: it is not what it says it is.');return found;
+}
+/** Puts a signed release together with whatever she is running, so changes she made to herself stay. */
+export async function official(home,record,options={}){
+ try{
+  const {commit}=await(options.signed||signedRelease)(record.official),running=await realpath(join(root(home),'current')),mine=(await git(running,'rev-parse','HEAD')).trim();
+  await git(home,'fetch','--no-tags',options.remote||'origin','refs/tags/v'+record.official);if((await git(home,'rev-parse','FETCH_HEAD^{commit}')).trim()!==commit)throw Error('Release refused: its tag has moved.');
+  await git(home,'fetch','--no-tags',running,mine);
+  const source=join(root(home),'artifacts',record.id,'source');await mkdir(dirname(source),{recursive:true,mode:0o700});await git(home,'worktree','add','-b','thea/release-'+record.id,source,mine);
+  try{await git(source,'-c','user.name=Thea','-c','user.email=thea@localhost','merge','--no-edit',commit);}catch{throw Error('Release refused: changes she made to herself clash with it.');}
+  // Her own changes never reach these, so what is there now must be exactly what was signed.
+  const changed=(await git(source,'diff','--name-only',commit,'HEAD')).split('\n').filter(Boolean),scripts=async at=>JSON.stringify(JSON.parse(await git(source,'show',at+':package.json')).scripts);
+  if(changed.some(protectedPath)||await scripts(commit)!==await scripts('HEAD'))throw Error('Release refused: protected files here differ from the release.');
+  record.worktree=source;record.base=mine;record.protected=await fingerprint(source);
+ }catch(error){record.state='failed';const message=String(error.message);record.error=message.startsWith('Release refused')?message:'Release refused: it could not be prepared.';return saveTicket(home,record);}
+ await prepare(home,record,options);if(record.state==='ready'){record.state='approved';await saveTicket(home,record);}return record;
+}
 export async function switchLink(home,app){await mkdir(root(home),{recursive:true,mode:0o700});const temp=join(root(home),'current.'+randomUUID());await symlink(app,temp);await rename(temp,join(root(home),'current'));}
 async function audit(home,record){await saveTicket(home,record);await writeFile(join(root(home),'history.jsonl'),JSON.stringify({id:record.id,goal:record.goal,commit:record.commit,tests:record.tests,trial:record.trial,approvedBy:record.approvedBy,reason:record.reason,outcome:record.state,time:Date.now()})+'\n',{flag:'a',mode:0o600});return record;}
 export async function promote(home,record,owner,options={}){
@@ -117,11 +141,11 @@ export async function serve(home){
    if(owner.child.exitCode!==null||owner.child.signalCode){if(owner.child.exitCode===0)break;throw Error('Thea exited. Inspect the server log.');}
    for(const record of await list(home)){
     if(stopping)break;
-    if(record.state==='queued'){record.state='preparing';await saveTicket(home,record);await prepare(home,record,{signal:abort.signal});}
+    if(record.state==='queued'){record.state='preparing';await saveTicket(home,record);await(record.official?official:prepare)(home,record,{signal:abort.signal});}
     if(record.state==='approved'){
      let h;try{h=await(await fetch('http://127.0.0.1:'+record.port+'/health',{signal:AbortSignal.timeout(2000)})).json();}catch{continue;}
      if(h.voice!=='off'||h.brain?.state!=='ready'||h.autonomy?.paused||h.whatsapp?.pending||h.whatsapp?.busy)continue;
-     await promote(home,record,owner);if(record.state==='live')await prune(home,record.dbPath);
+     await promote(home,record,owner);if(record.state==='live'){if(record.official)await copyFile(join(record.app,'supervisor/index.mjs'),join(dir,'control/index.mjs'));await prune(home,record.dbPath);}
     }
    }
    await sleep(500);
