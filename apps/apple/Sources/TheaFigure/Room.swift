@@ -100,7 +100,7 @@ public struct RoomLight: Equatable {
     /// Changes gradually, so she never flickers as people move.
     public func blended(toward next: RoomLight, _ amount: Double) -> RoomLight {
         var out = next; out.toward = simd_normalize(toward + (next.toward - toward) * amount); out.color = color + (next.color - color) * amount; out.ambient = ambient + (next.ambient - ambient) * amount; out.floor = floor + (next.floor - floor) * amount
-        out.pixels = zip(pixels, next.pixels).map { UInt8(max(0, min(255, Double($0) + (Double($1) - Double($0)) * amount))) }
+        out.pixels = zip(pixels, next.pixels).map { (old: UInt8, new: UInt8) -> UInt8 in let from = Double(old), step = (Double(new) - from) * amount; return UInt8(max(0, min(255, from + step))) }
         return out
     }
 }
