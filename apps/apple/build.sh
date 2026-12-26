@@ -9,7 +9,7 @@ build() { swift build --disable-keychain -c release ${kinds[@]+"${kinds[@]}"} -X
 ./tailnet.sh
 mkdir -p build
 Driver/build.sh
-swift test --disable-keychain 2>&1 | tail -n 25
+swift test --disable-keychain 2>&1 | grep -vE "passed|started" | tail -n 40
 build --product Thea
 build --product TheaCamera
 bin=$(build --show-bin-path)
