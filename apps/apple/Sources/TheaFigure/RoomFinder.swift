@@ -47,7 +47,7 @@ public struct RoomFinder {
     private func patch(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double) -> (color: SIMD3<Double>, rough: Double, people: Double) {
         var color = SIMD3<Double>(), rough = 0.0, blocked = 0.0, n = 0.0
         for y in stride(from: max(1, Int(cy - ry)), to: min(h - 1, Int(cy + ry) + 1), by: 2) { for x in stride(from: max(1, Int(cx - rx)), to: min(w - 1, Int(cx + rx) + 1), by: 2) {
-            let i = (y * w + x) * 4; color += SIMD3(Double(pixels[i + 2]), Double(pixels[i + 1]), Double(pixels[i])); rough += Double(abs(grey[y * w + x + 1] - grey[y * w + x]) + abs(grey[(y + 1) * w + x] - grey[y * w + x])); if isPerson(x, y) { blocked += 1 }; n += 1
+            let i = (y * w + x) * 4; let here = grey[y * w + x], across = abs(grey[y * w + x + 1] - here), down = abs(grey[(y + 1) * w + x] - here); color += SIMD3<Double>(Double(pixels[i + 2]), Double(pixels[i + 1]), Double(pixels[i])); rough += Double(across + down); if isPerson(x, y) { blocked += 1 }; n += 1
         } }
         return n > 0 ? (color / n, rough / n, blocked / n) : (color, 99, 1)
     }

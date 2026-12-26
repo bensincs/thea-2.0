@@ -95,13 +95,15 @@ extension Banner {
 }
 
 extension RoomLight {
-    private func at(_ x: Int, _ y: Int) -> SIMD3<Double> { let i = (min(Self.height - 1, max(0, y)) * Self.width + min(Self.width - 1, max(0, x))) * 4; return SIMD3(Double(pixels[i + 2]), Double(pixels[i + 1]), Double(pixels[i])) / 255 }
-    private var sorted: [SIMD3<Double>] { stride(from: 0, to: pixels.count, by: 16).map { SIMD3(Double(pixels[$0 + 2]), Double(pixels[$0 + 1]), Double(pixels[$0])) / 255 }.sorted { $0.sum() < $1.sum() } }
+    /// Small steps, because older compilers give up on this in one line.
+    private func tile(_ i: Int) -> SIMD3<Double> { let red = Double(pixels[i + 2]), green = Double(pixels[i + 1]), blue = Double(pixels[i]); return SIMD3<Double>(red, green, blue) / 255.0 }
+    private func at(_ x: Int, _ y: Int) -> SIMD3<Double> { let row = min(Self.height - 1, max(0, y)), column = min(Self.width - 1, max(0, x)); return tile((row * Self.width + column) * 4) }
+    private var sorted: [SIMD3<Double>] { let tiles: [SIMD3<Double>] = stride(from: 0, to: pixels.count, by: 16).map(tile); return tiles.sorted { $0.sum() < $1.sum() } }
     /// What something white would look like at this place: the wall's own colour, or the room's brightest parts if the wall is dark.
     func white(near a: CGPoint, _ b: CGPoint) -> SIMD3<Double> {
         let x = Int((a.x + b.x) / 2 / FigureComposer.size.width * CGFloat(Self.width)), y = Int((a.y + b.y) / 2 / FigureComposer.size.height * CGFloat(Self.height)); var wall = SIMD3<Double>.zero; for j in -1...1 { for i in -1...1 { wall += at(x + i, y + j) / 9 } }
-        let all = sorted, room = all[all.count * 85 / 100], base = wall.sum() * 1.06 > room.sum() * 0.8 ? wall * 1.06 : room * 0.8, grey = base.sum() / 3
-        return simd_clamp(SIMD3(repeating: grey) * 0.25 + base * 0.75, SIMD3(repeating: 0.2), SIMD3(repeating: 1))
+        let all = sorted, room = all[all.count * 85 / 100], lit: SIMD3<Double> = wall * 1.06, dim: SIMD3<Double> = room * 0.8, base = lit.sum() > dim.sum() ? lit : dim, grey = base.sum() / 3
+        let mixed: SIMD3<Double> = SIMD3<Double>(repeating: grey * 0.25) + base * 0.75; return simd_clamp(mixed, SIMD3<Double>(repeating: 0.2), SIMD3<Double>(repeating: 1))
     }
     /// Webcams never show true black in a lit room.
     var darkest: Double { let all = sorted; return min(0.16, all[all.count * 2 / 100].sum() / 3 * 0.75) }
