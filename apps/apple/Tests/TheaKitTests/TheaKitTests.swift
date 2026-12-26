@@ -33,6 +33,7 @@ final class TheaKitTests: XCTestCase {
         model.receive(event("job", job("needs_you", question: "Which?"))); model.receive(event("job", job("running")))
         try await Task.sleep(for: .milliseconds(150)); XCTAssertEqual(notices, [], "Thea answered it herself")
         model.receive(event("job", job("needs_you", question: "Which one?")))
+        for _ in 0..<100 where notices.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         try await Task.sleep(for: .milliseconds(150)); XCTAssertEqual(notices.map(\.body), ["Which one?"])
         model.receive(event("job", job("done"))); model.receive(event("job", job("done", updated: 2)))
         XCTAssertEqual(notices.count, 2); XCTAssertEqual(notices.last?.title, "Finished: Export")

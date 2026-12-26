@@ -269,14 +269,17 @@ public struct Notice: Equatable { public let title, body: String }
         case .other: break
         }
     }
+    private var considering: [String: Task<Void, Never>] = [:]
     private func considerNotice(_ before: Job?, _ job: Job) {
         guard before?.state != job.state else { return }
+        // It has moved on, so whatever was waiting to be said about it no longer matters.
+        considering.removeValue(forKey: job.id)?.cancel()
         if job.state == "done" { cheer(); notify(Notice(title: "Finished: " + job.title, body: job.result ?? job.update)) }
         guard job.column == .needsYou else { return }
         // Thea answers most of these herself, so only interrupt if it is still waiting.
-        Task { [weak self, attentionDelay] in
+        considering[job.id] = Task { [weak self, attentionDelay] in
             try? await Task.sleep(for: attentionDelay)
-            guard let self, let now = self.jobs.first(where: { $0.id == job.id }), now.state == job.state else { return }
+            guard !Task.isCancelled, let self, let now = self.jobs.first(where: { $0.id == job.id }), now.state == job.state else { return }
             self.notify(Notice(title: (now.state == "failed" ? "Failed: " : "Needs you: ") + now.title, body: now.openQuestion?.text ?? now.error ?? now.update))
         }
     }
