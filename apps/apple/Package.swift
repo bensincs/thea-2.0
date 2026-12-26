@@ -24,7 +24,8 @@ let package = Package(
         .executableTarget(name: "TheaCamera", dependencies: ["TheaFigure"]),
         // Synthetic microphone for live checks; never linked into the app.
         .target(name: "ProbeAudio", dependencies: ["WebRTC"]),
-        .executableTarget(name: "TheaProbe", dependencies: ["TheaKit", "TheaFigure", "ProbeAudio"]),
+        // Films and checks, written densely: older compilers need more room to work it out.
+        .executableTarget(name: "TheaProbe", dependencies: ["TheaKit", "TheaFigure", "ProbeAudio"], swiftSettings: [.unsafeFlags(["-Xfrontend", "-solver-scope-threshold=50000000", "-Xfrontend", "-solver-memory-threshold=4000000000"])]),
         .testTarget(name: "TheaKitTests", dependencies: ["TheaKit", "TheaAudio", "TheaFigure"]),
     ]
 )

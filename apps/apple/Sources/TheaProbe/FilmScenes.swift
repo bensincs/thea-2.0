@@ -10,7 +10,11 @@ struct Voice {
     init(_ path: String) {
         // 48 kHz mono 16-bit WAV: the sound starts after the header.
         let data = (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data(), samples = data.dropFirst(78).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
-        levels = stride(from: 0, to: samples.count, by: 800).map { start in let part = samples[start..<min(samples.count, start + 800)]; return min(1, Float((part.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(max(1, part.count))).squareRoot() / 5200)) }; seconds = Double(samples.count) / 48000
+        levels = stride(from: 0, to: samples.count, by: 800).map { (start: Int) -> Float in
+            var sum = 0.0; let part = samples[start..<min(samples.count, start + 800)]; for sample in part { let value = Double(sample); sum += value * value }
+            return min(1, Float((sum / Double(max(1, part.count))).squareRoot() / 5200))
+        }
+        seconds = Double(samples.count) / 48000
     }
     func level(_ t: Double) -> Float { let i = Int(t * 60); return levels.indices.contains(i) ? levels[i] : 0 }
     /// Still talking, even in a short breath between words.
