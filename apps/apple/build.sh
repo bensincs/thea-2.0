@@ -17,6 +17,8 @@ for kind in "${kinds[@]}"; do
   for name in Thea TheaCamera; do cp "$bin/$name" "build/parts/$name-$kind"; done
 done
 for name in Thea TheaCamera; do lipo -create build/parts/$name-* -output build/parts/$name; done
+# Debugging details name folders on this Mac, which nobody else needs.
+[ "${#kinds[@]}" = 1 ] || strip -S -x build/parts/Thea build/parts/TheaCamera
 app=build/Thea.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
@@ -45,7 +47,7 @@ if [ -n "${THEA_RELEASE_SIGN:-}" ]; then
   work="$PWD/build/signing"; rm -rf "$work"; mkdir -p "$work"; sign=$THEA_RELEASE_SIGN; : "${THEA_TEAM_ID:?}" "${THEA_PROFILE:?}"
   for kind in app extension; do sed "s/TEAM_ID/$THEA_TEAM_ID/" "Camera/$kind.entitlements" > "$work/$kind.entitlements"; done
   /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $THEA_TEAM_ID.app.theaagent" -c "Add :com.apple.developer.team-identifier string $THEA_TEAM_ID" "$work/app.entitlements"
-  cp "$THEA_PROFILE" "$app/Contents/embedded.provisionprofile"; strip -S -x "$app/Contents/MacOS/Thea" "$camera/Contents/MacOS/TheaCamera" 2>/dev/null
+  cp "$THEA_PROFILE" "$app/Contents/embedded.provisionprofile"
   cameraRights=(--entitlements "$work/extension.entitlements"); appRights=(--entitlements "$work/app.entitlements"); hard=(--options runtime --timestamp)
 elif [ -n "${THEA_TEAM_ID:-}" ]; then
   work="$PWD/build/signing"; rm -rf "$work"; mkdir -p "$work"
