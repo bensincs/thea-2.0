@@ -4,15 +4,19 @@ set -euo pipefail
 cd "$(dirname "$0")"
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' ../../package.json | head -1)
 # The download works on every Mac. Local builds are for this one, which is quicker.
-kinds=(); [ -z "${THEA_RELEASE_SIGN:-}${THEA_UNIVERSAL:-}" ] || kinds=(--arch arm64 --arch x86_64)
-build() { swift build --disable-keychain -c release ${kinds[@]+"${kinds[@]}"} -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
+kinds=("$(uname -m)"); [ -z "${THEA_RELEASE_SIGN:-}${THEA_UNIVERSAL:-}" ] || kinds=(arm64 x86_64)
+# One processor at a time, joined below: building both at once loses the Tailscale library in some versions of Xcode.
+build() { swift build --disable-keychain -c release --arch "$kind" -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
 ./tailnet.sh
 mkdir -p build
 Driver/build.sh
 swift test --disable-keychain 2>&1 | grep -vE "passed|started" | tail -n 40
-build --product Thea
-build --product TheaCamera
-bin=$(build --show-bin-path)
+rm -rf build/parts; mkdir -p build/parts
+for kind in "${kinds[@]}"; do
+  build --product Thea; build --product TheaCamera; bin=$(build --show-bin-path)
+  for name in Thea TheaCamera; do cp "$bin/$name" "build/parts/$name-$kind"; done
+done
+for name in Thea TheaCamera; do lipo -create build/parts/$name-* -output build/parts/$name; done
 app=build/Thea.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
@@ -23,13 +27,13 @@ rm -rf build/Thea.iconset; mkdir -p build/Thea.iconset
 .build/debug/TheaProbe icon build/Thea.iconset build/standby.png
 iconutil -c icns build/Thea.iconset -o "$app/Contents/Resources/Thea.icns"
 cp -R build/TheaAudio.driver "$app/Contents/Resources/"
-cp "$bin/Thea" "$app/Contents/MacOS/"
+cp build/parts/Thea "$app/Contents/MacOS/"
 cp -R "$bin/WebRTC.framework" "$bin/Sparkle.framework" "$app/Contents/Frameworks/"
 # Only needed by sandboxed apps.
 rm -rf "$app/Contents/Frameworks/Sparkle.framework/"{XPCServices,Versions/B/XPCServices}
 camera="$app/Contents/Library/SystemExtensions/app.theaagent.camera.systemextension"
 mkdir -p "$camera/Contents/MacOS"
-cp "$bin/TheaCamera" "$camera/Contents/MacOS/"
+cp build/parts/TheaCamera "$camera/Contents/MacOS/"
 mkdir -p "$camera/Contents/Resources"; cp build/standby.png "$camera/Contents/Resources/"
 sed "s/TEAM_ID/${THEA_TEAM_ID:-UNSIGNED}/" Camera/Info.plist > "$camera/Contents/Info.plist"
 
