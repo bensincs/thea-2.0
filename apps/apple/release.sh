@@ -13,7 +13,6 @@ export THEA_RELEASE_SIGN=$(identity "Developer ID Application") THEA_PROFILE=$TH
 export THEA_TEAM_ID=$(echo "$THEA_RELEASE_SIGN" | sed 's/.*(\(.*\))$/\1/')
 ./build.sh
 app=build/Thea.app; disk=build/Thea.dmg
-! grep -rl "$(cd ../.. && pwd)" "$app" || { echo 'The app has paths from this Mac in it.'; exit 1; }
 approve() { # Apple looks for malware and signing mistakes, usually within minutes
   local answer; answer=$(xcrun notarytool submit "$1" --key "$THEA_SIGNING/AuthKey_$THEA_KEY_ID.p8" --key-id "$THEA_KEY_ID" --issuer "$THEA_KEY_ISSUER" --wait --timeout 30m --output-format json); echo "$answer"
   [ "$(echo "$answer" | plutil -extract status raw -)" = Accepted ] || { xcrun notarytool log "$(echo "$answer" | plutil -extract id raw -)" --key "$THEA_SIGNING/AuthKey_$THEA_KEY_ID.p8" --key-id "$THEA_KEY_ID" --issuer "$THEA_KEY_ISSUER"; exit 1; }

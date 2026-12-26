@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' ../../package.json | head -1)
 # The download works on every Mac. Local builds are for this one, which is quicker.
-kinds=(); [ -z "${THEA_RELEASE_SIGN:-}" ] || kinds=(--arch arm64 --arch x86_64)
+kinds=(); [ -z "${THEA_RELEASE_SIGN:-}${THEA_UNIVERSAL:-}" ] || kinds=(--arch arm64 --arch x86_64)
 build() { swift build --disable-keychain -c release ${kinds[@]+"${kinds[@]}"} -Xswiftc -file-prefix-map -Xswiftc "$PWD=." "$@"; }
 ./tailnet.sh
 mkdir -p build
@@ -69,4 +69,5 @@ for part in Versions/B/Autoupdate Versions/B/Updater.app ""; do codesign --force
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${cameraRights[@]+"${cameraRights[@]}"} "$camera"
 codesign --force ${hard[@]+"${hard[@]}"} --sign "$sign" ${appRights[@]+"${appRights[@]}"} "$app"
 codesign --verify --deep --strict "$app"
+! grep -rl "$(cd ../.. && pwd)" "$app" || { echo "The app has paths from this Mac in it."; [ -z "${THEA_RELEASE_SIGN:-}${THEA_UNIVERSAL:-}" ] || exit 1; }
 echo "Built $PWD/$app"

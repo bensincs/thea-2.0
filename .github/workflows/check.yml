@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      THEA_UNIVERSAL: 1 # as in a release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

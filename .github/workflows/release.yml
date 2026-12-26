@@ -49,11 +49,11 @@ jobs:
   apps:
     if: github.ref_type == 'tag'
     needs: try
-    runs-on: xcode-27
+    runs-on: macos-26
     environment: release
     timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       THEA_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
       THEA_KEY_ISSUER: ${{ secrets.APPLE_KEY_ISSUER }}
       THEA_DOWNLOADS: ${{ github.server_url }}/${{ github.repository }}/releases
